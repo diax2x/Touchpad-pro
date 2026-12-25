@@ -10,12 +10,12 @@ Switch apps, dim the display and adjust volume without moving your hand off the 
 
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-24292f?logo=apple)
 ![Apple Silicon](https://img.shields.io/badge/Apple-Silicon-087cff)
-![1.0.0-beta.1](https://img.shields.io/badge/main-1.0.0--beta.1-805ad5)
+![1.0.0-beta.2](https://img.shields.io/badge/main-1.0.0--beta.2-805ad5)
 [![MIT](https://img.shields.io/badge/License-MIT-168563)](LICENSE)
 
-**[Download 0.9.10 · Preview DMG](https://github.com/diax2x/Touchpad-pro/releases/download/v0.9.10/Touchpad-Pro-0.9.10-arm64.dmg)** · [Release notes](https://github.com/diax2x/Touchpad-pro/releases/tag/v0.9.10) · [Report a bug](https://github.com/diax2x/Touchpad-pro/issues/new)
+**[Download for Mac · DMG](https://github.com/diax2x/Touchpad-pro/releases/download/v1.0.0-beta.2/Touchpad-Pro-1.0.0-beta.2-arm64.dmg)** · [Website](https://diax2x.github.io/Touchpad-pro/?lang=en) · [Release notes](https://github.com/diax2x/Touchpad-pro/releases/tag/v1.0.0-beta.2) · [Report a bug](https://github.com/diax2x/Touchpad-pro/issues/new?template=bug.md)
 
-<img src="Resources/Light.png" width="940" alt="Zones editor showing four trackpad edges and the Favorites list">
+<img src="docs/gestures.gif" width="800" alt="Right Command and trackpad gestures for favorites, volume and brightness">
 
 </div>
 
@@ -25,19 +25,15 @@ Switch apps, dim the display and adjust volume without moving your hand off the 
 
 Requires an **Apple silicon Mac** and **macOS 15 or later**. The built-in trackpad is the best place to start. External Magic Trackpad support is experimental.
 
+1. [Download the DMG](https://github.com/diax2x/Touchpad-pro/releases/download/v1.0.0-beta.2/Touchpad-Pro-1.0.0-beta.2-arm64.dmg), open it and drag Touchpad Pro into Applications.
+2. Eject the image and launch the installed copy. Select EN in the guide or use **Система → Language → English**.
+3. Enable Touchpad Pro in **System Settings → Privacy & Security → Accessibility** for pointer lock and window control.
+4. In Zones, choose a key, trackpad area and action. Skip closes the guide. Turn off Test when ready to run commands.
+
 > [!IMPORTANT]
-> This preview is ad hoc signed and has not been notarized by Apple. macOS may block it. If you prefer to inspect the code first, [build locally](#build). Do not disable system security protections.
+> **Mac can’t verify the developer?** This beta is locally signed and has not been notarized by Apple. Only if you trust the download, after attempting to launch, go to System Settings → Privacy & Security → Open Anyway and confirm. Stop if macOS reports malware or file damage. [Apple’s guide](https://support.apple.com/en-us/102445) · [Build from source](#build)
 
-### Downloadable DMG · 0.9.10
-
-1. Open the disk image, drag **Touchpad Pro** into **Applications** and launch the installed copy.
-2. Choose the standard preset. To switch from Russian, select **Система → Language → English**.
-3. Enable Touchpad Pro in **System Settings → Privacy & Security → Accessibility**. Check **System → Pointer filter** in the app.
-4. Turn on **Test** to preview gestures without running commands. Turn it off when ready. Closing the window leaves the app in the menu bar.
-
-### From source · 1.0.0-beta.1
-
-[Build from source](#build) for a three-step guide in Zones. Pick an activation key, click an area on the trackpad diagram and assign a gesture and action. Changes save immediately. **Skip** closes the guide. Click **?** for help on any page or restart via **System → Tutorial**. Use **System → Practice** to check Accessibility and try right ⌘ without running commands. To bind a panel, choose **Panels → Set up gesture → Action → Radial**, then select your list.
+Click **?** for contextual help. Restart the guide in **System → Tutorial** or check permissions and try right ⌘ under **System → Practice**. Closing the window keeps the app in the menu bar.
 
 > Upgrading from 0.9.10? Export your settings in **System**, disable the old login item and quit the app first. The beta has a new bundle ID. Import your JSON, review mappings in Test mode and grant permissions to the installed copy again.
 
@@ -55,6 +51,8 @@ Hold **right ⌘**, next to the space bar. Start at the bottom edge and slide le
 You can lift your finger and continue browsing while holding ⌘. Without a modifier, lifting confirms the selection. Esc restores the starting level during an adjustment. It cannot undo shortcuts already sent or apps already launched.
 
 ## Features
+
+<img src="Resources/Light.png" width="940" alt="Zones editor showing four trackpad edges and the Favorites list">
 
 | What you want to do | Where to start |
 | --- | --- |
@@ -118,8 +116,8 @@ Move `Touchpad Pro.app` to Applications and open it there. The standard build ne
 <summary>DMG packaging and updates</summary>
 
 - `./build.sh --dmg` creates a disk image. The Finder layout uses `ds_store` and `mac_alias`, installed via Python 3 and pip under `.build`.
-- `UPDATES=1 ./build.sh --dmg` includes Sparkle. Scheduled GitHub checks are opt-in under System. Installation requires confirmation. Checks may fail until a stable release includes `appcast.xml`.
-- For distribution, increment both version fields in Info.plist. Set `DEVELOPER_ID` to your Developer ID Application identity, `NOTARY_PROFILE` to a saved notarytool profile and `SPARKLE_ACCOUNT` to the Sparkle key’s Keychain account. Run `UPDATES=1 APPCAST=1 ./build.sh --dmg`. Upload the DMG and `.build/appcast.xml` together to a stable release tagged `v<version>`. Forks should replace `APPCAST_URL`, `SPARKLE_PUBLIC_KEY` and the download prefix in build.sh.
+- `UPDATES=1 ./build.sh --dmg` includes Sparkle. Scheduled GitHub checks are opt-in under System. Installation requires confirmation. The feed includes beta versions.
+- For distribution, increment both version fields in Info.plist. Set `DEVELOPER_ID` to your Developer ID Application identity, `NOTARY_PROFILE` to a saved notarytool profile and `SPARKLE_ACCOUNT` to the Sparkle key’s Keychain account. Run `UPDATES=1 APPCAST=1 ./build.sh --dmg`. Upload the DMG to release `v<version>`, then copy `.build/appcast.xml` to `docs/appcast.xml` on main. Forks should replace `APPCAST_URL`, `SPARKLE_PUBLIC_KEY` and the download prefix in build.sh.
 
 </details>
 

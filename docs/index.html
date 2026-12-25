@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Touchpad Pro — Gestures for Mac</title>
+<meta name="description" content="Switch apps, change volume and adjust brightness with trackpad gestures. Free and open source for Apple silicon Macs.">
+<meta property="og:image" content="https://raw.githubusercontent.com/diax2x/Touchpad-pro/main/Resources/Light.png">
+<link rel="icon" href="https://raw.githubusercontent.com/diax2x/Touchpad-pro/main/Resources/Icon.png">
+<script>
+const lang=new URLSearchParams(location.search).get('lang');
+const russian=lang==='ru'||(lang!=='en'&&navigator.language.startsWith('ru'));
+document.documentElement.lang=russian?'ru':'en';
+if(russian)document.title='Touchpad Pro — Жесты для Mac';
+</script>
+<style>
+*{box-sizing:border-box}html{font:17px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#13192a;background:#f7f9ff;scroll-behavior:smooth}
+html[lang=ru] [lang=en],html[lang=en] [lang=ru]{display:none!important}
+body{margin:0;background:radial-gradient(ellipse 68% 700px at 85% 13%,#d1caff88,transparent),radial-gradient(ellipse 60% 600px at 15% 13%,#b5e9ff99,transparent)}
+main,nav,footer{max-width:1180px;padding:0 40px;margin:auto}nav,footer,.row,.brand{display:flex;align-items:center;gap:22px}
+nav{height:88px}a{color:#1454c9;text-decoration:none}a:hover{text-decoration:underline}nav a,footer a{color:inherit;font-weight:550;font-size:15px}
+.brand{font-size:21px;letter-spacing:-.7px;gap:8px;margin-right:auto;font-weight:700}.brand img{width:46px}
+.lang{border:1px solid #14286122;padding:6px 13px;border-radius:22px;background:#ffffff77}
+.hero{display:grid;grid-template-columns:45fr 55fr;align-items:center;gap:4%;padding:88px 0 94px}
+h1,h2,h3,p{margin:0}h1,h2{letter-spacing:-.052em;line-height:1.04;text-wrap:balance}h1{font-size:clamp(48px,5.25vw,76px);margin:18px 0 24px}html[lang=ru] h1{font-size:clamp(42px,4.7vw,68px)}
+h2{font-size:clamp(34px,4vw,54px);margin:14px 0 26px}h3{font-size:21px;letter-spacing:-.035em;margin:15px 0 6px}
+p,li{color:#46516b}.lead{font-size:20px;max-width:440px}.pill{font-size:14px;font-weight:650;color:#234998;display:inline-block}
+.row{flex-wrap:wrap;gap:16px;margin:28px 0 12px}.btn{display:inline-flex;align-items:center;gap:10px;font-weight:600;background:#125feb;color:white;padding:14px 22px;border-radius:40px;box-shadow:0 7px 22px #165ae42b}.btn:hover{background:#104eca;text-decoration:none}
+small{font-size:14px;color:#4b5670}figure{margin:0;text-align:center;min-width:0}.glass{padding:10px;background:#ffffff88;border:1px solid white;box-shadow:0 30px 60px -17px #27399955;border-radius:36px}.glass img{width:100%;display:block;border-radius:26px}figcaption{margin-top:24px;color:#46516b;font-size:15px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.card{padding:24px;background:#ffffffc9;border:1px solid white;border-radius:24px;box-shadow:0 6px 22px #2048820a}
+.card b{color:#1555c8;font-size:15px}.card p{font-size:16px}
+.feature{display:grid;grid-template-columns:56fr 44fr;align-items:center;gap:6%;margin:110px 0}.screen{width:100%;filter:drop-shadow(0 18px 23px #263e752a)}.feature p+p{margin-top:16px}
+#install{background:#151e37;border-radius:34px;color:white;padding:clamp(24px,5vw,62px);display:grid;grid-template-columns:1fr 1fr;gap:6%;align-items:center}
+#install p,#install li{color:#e2e8fa}#install a:not(.btn){color:#9bcfff;text-decoration:underline}ol{padding-left:22px}li{margin:12px 0;padding-left:4px}aside{background:#ffffff0d;border:1px solid #ffffff22;border-radius:22px;padding:24px}aside h3{margin-top:0}aside p{font-size:16px;margin-top:12px}
+footer{padding-top:48px;padding-bottom:48px;flex-wrap:wrap}footer small{margin-right:auto}
+@media(max-width:850px){.hero,.feature,#install{grid-template-columns:1fr;gap:32px}.hero{padding:45px 0 60px}h1{font-size:56px}.lead{max-width:none}.cards{grid-template-columns:1fr 1fr}.feature{margin:70px 0}.feature div{grid-row:1}}
+@media(max-width:560px){nav,main,footer{padding-left:18px;padding-right:18px}nav{gap:12px;height:72px}.brand{font-size:18px;gap:3px}.brand img{width:36px}nav .guide{display:none}.cards{grid-template-columns:1fr}.card{padding:18px}.card h3{margin-top:3px}h1{font-size:46px}.lead{font-size:18px}.glass{padding:6px;border-radius:20px}.glass img{border-radius:14px}aside{padding:16px}footer{gap:12px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:370px){nav a[href^="https"]{display:none}.brand{letter-spacing:-.7px}html[lang=ru] h1{font-size:36px}}.hero>*,.feature>*,#install>*{min-width:0;overflow-wrap:anywhere}</style>
+</head>
+<body>
+<nav><a class="brand" href="#top"><img alt="" src="https://raw.githubusercontent.com/diax2x/Touchpad-pro/main/Resources/Icon.png">Touchpad Pro</a>
+<a class="guide" href="#install"><span lang="en">Install</span><span lang="ru">Установка</span></a>
+<a href="https://github.com/diax2x/Touchpad-pro">GitHub ↗</a>
+<a class="lang" lang="en" href="?lang=ru">RU</a><a class="lang" lang="ru" href="?lang=en">EN</a></nav>
+<main id="top">
+<section class="hero">
+<div><span class="pill">macOS 15+ &nbsp; · &nbsp; Apple silicon &nbsp; · &nbsp; 1.0.0 Beta 2</span>
+<h1 lang="en">Four edges.<br>One trackpad.</h1><h1 lang="ru">Четыре края.<br>Один трекпад.</h1>
+<p class="lead" lang="en">Hold right ⌘ and slide to switch apps, adjust the volume or dim your screen.</p>
+<p class="lead" lang="ru">Зажмите правый ⌘ и проведите пальцем по краю, чтобы сменить приложение, громкость или яркость.</p>
+<div class="row"><a class="btn" href="https://github.com/diax2x/Touchpad-pro/releases/download/v1.0.0-beta.2/Touchpad-Pro-1.0.0-beta.2-arm64.dmg">↓ <span lang="en">Download for Mac</span><span lang="ru">Скачать для Mac</span></a><small>DMG · 3.5 MB</small></div>
+<small lang="en">Free · MIT license · <a href="#install">If macOS blocks launch</a></small>
+<small lang="ru">Бесплатно · MIT · <a href="#install">Если Mac блокирует запуск</a></small></div>
+<figure><div class="glass"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/diax2x/Touchpad-pro/main/Resources/Light.png"><img src="gestures.gif" alt="⌘ + ↔ ★ · ↕ ♪ · ↕ ☀"></picture></div>
+<figcaption lang="en">Gesture guide · Release ⌘ to open. Press Esc to cancel.</figcaption><figcaption lang="ru">Схема жестов · Отпустите ⌘ для запуска. Esc отменяет выбор.</figcaption></figure>
+</section>
+<section class="cards">
+<article class="card"><b>↑ &nbsp; <span lang="en">Top</span><span lang="ru">Сверху</span></b><h3 lang="en">Switch apps</h3><h3 lang="ru">Приложения</h3><p lang="en">Browse running apps with a horizontal slide.</p><p lang="ru">Ведите пальцем вбок для выбора открытой программы.</p></article>
+<article class="card"><b>↓ &nbsp; <span lang="en">Bottom</span><span lang="ru">Снизу</span></b><h3 lang="en">Open favorites</h3><h3 lang="ru">Избранное</h3><p lang="en">Launch your favorite apps even when they’re closed.</p><p lang="ru">Запускайте любимые приложения, даже если они закрыты.</p></article>
+<article class="card"><b>← &nbsp; <span lang="en">Left</span><span lang="ru">Слева</span></b><h3 lang="en">Adjust brightness</h3><h3 lang="ru">Яркость</h3><p lang="en">Slide down to dim a compatible screen.</p><p lang="ru">Проведите вниз, чтобы приглушить подсветку экрана.</p></article>
+<article class="card"><b>→ &nbsp; <span lang="en">Right</span><span lang="ru">Справа</span></b><h3 lang="en">Set the volume</h3><h3 lang="ru">Громкость</h3><p lang="en">Slide up to raise the volume, down to lower it.</p><p lang="ru">Вверх — громче, вниз — тише. Без поиска клавиш.</p></article>
+</section>
+<section class="feature">
+<img class="screen" lang="en" loading="lazy" src="https://raw.githubusercontent.com/diax2x/Touchpad-pro/main/Resources/Light.png" alt="Touchpad Pro Zones editor">
+<img class="screen" lang="ru" loading="lazy" src="https://raw.githubusercontent.com/diax2x/Touchpad-pro/main/Resources/Dark.png" alt="Настройка зон Touchpad Pro">
+<div lang="en"><span class="pill">ZONES &amp; PROFILES</span><h2>Make each gesture yours.</h2><p>Choose your key, click an area and assign an action. Use Test to check a gesture without running it.</p><p>Draw custom zones, set different controls per app or open a radial menu from the center.</p><p><a href="https://github.com/diax2x/Touchpad-pro#recipes">Try the examples →</a></p></div>
+<div lang="ru"><span class="pill">ЗОНЫ И ПРОФИЛИ</span><h2>Настройте жесты под себя.</h2><p>Выберите клавишу, укажите зону и назначьте действие. «Тест» покажет распознанный жест без запуска команды.</p><p>Рисуйте свои зоны, меняйте управление для разных программ и открывайте круговое меню из центра.</p><p><a href="https://github.com/diax2x/Touchpad-pro/blob/main/README.ru.md#примеры">Посмотреть примеры →</a></p></div>
+</section>
+<section id="install">
+<div lang="en"><h2>First launch</h2><ol><li>Open the DMG and drag Touchpad Pro into Applications.</li><li>Eject the image and launch the installed copy.</li><li>Enable Accessibility for pointer lock. Turn off Test and try right ⌘ along the bottom edge.</li></ol><a href="https://github.com/diax2x/Touchpad-pro/releases/tag/v1.0.0-beta.2">Release notes &amp; SHA-256 ↗</a></div>
+<div lang="ru"><h2>Первый запуск</h2><ol><li>Откройте DMG и перетащите Touchpad Pro в «Программы».</li><li>Извлеките образ и откройте установленную копию.</li><li>Разрешите универсальный доступ для фиксации курсора. Выключите «Тест» и попробуйте правый ⌘ у нижнего края.</li></ol><a href="https://github.com/diax2x/Touchpad-pro/releases/tag/v1.0.0-beta.2">О версии и SHA-256 ↗</a></div>
+<aside lang="en"><h3>macOS blocked the app?</h3><p>This beta is locally signed and hasn’t been notarized by Apple. If the warning is about an unverified developer and you trust this download, open System Settings → Privacy &amp; Security → Open Anyway after attempting to launch.</p><p>Stop if macOS reports malware or damage. <a href="https://support.apple.com/en-us/102445">Apple’s guide ↗</a></p></aside>
+<aside lang="ru"><h3>macOS блокирует запуск?</h3><p>У беты локальная подпись, она не прошла проверку Apple. Если предупреждение касается неизвестного разработчика и вы доверяете загрузке, после попытки запуска откройте «Системные настройки» → «Конфиденциальность и безопасность» → «Все равно открыть».</p><p>Если macOS сообщает о вредоносном ПО или повреждении, остановитесь. <a href="https://support.apple.com/ru-ru/102445">Инструкция Apple ↗</a></p></aside>
+</section>
+</main>
+<footer><small>Touchpad Pro &nbsp; · &nbsp; MIT</small><a href="https://github.com/diax2x/Touchpad-pro/issues/new?template=bug.md"><span lang="en">Report a bug</span><span lang="ru">Сообщить об ошибке</span> ↗</a><a href="https://github.com/diax2x/Touchpad-pro"><span lang="en">Source code</span><span lang="ru">Исходный код</span> ↗</a></footer>
+</body></html>

@@ -1,0 +1,15 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Touchpad Pro</title>
+        <item>
+            <title>1.0.0-beta.2</title>
+            <pubDate>Fri, 25 Dec 2026 14:22:01 +0300</pubDate>
+            <sparkle:version>102</sparkle:version>
+            <sparkle:shortVersionString>1.0.0-beta.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/diax2x/Touchpad-pro/releases/download/v1.0.0-beta.2/Touchpad-Pro-1.0.0-beta.2-arm64.dmg" length="3544680" type="application/octet-stream" sparkle:edSignature="wVmeKpblP8nfifraNeMcUs/jOgNkU+eZQa1X5A5bQBn4YzqhBlgFdS0Qe3fG8n+AwmrRUAKNL+lsXOg3n0kCDg=="/>
+        </item>
+    </channel>
+</rss>

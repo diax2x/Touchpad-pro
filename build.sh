@@ -53,7 +53,7 @@ if [[ "${UPDATES:-0}" == 1 ]]; then
     mkdir -p "$app/Contents/Frameworks"
     ditto "$sdk/Sparkle.framework" "$framework"
     cp "$sdk/LICENSE" "$app/Contents/Resources/Sparkle-License.txt"
-    feed="${APPCAST_URL:-https://github.com/diax2x/Touchpad-pro/releases/latest/download/appcast.xml}"
+    feed="${APPCAST_URL:-https://raw.githubusercontent.com/diax2x/Touchpad-pro/main/docs/appcast.xml}"
     [[ "$feed" == https://* ]] || exit 2
     plutil -insert SUFeedURL -string "$feed" "$app/Contents/Info.plist"
     key="${SPARKLE_PUBLIC_KEY:-jLB8v0IdUuYedFdVyvBkCMf9gmgSHro2NhkB4jB4f14=}"

@@ -5,8 +5,8 @@
 <key>CFBundleName</key><string>Touchpad Pro</string>
 <key>CFBundleIdentifier</key><string>io.github.touchpadpro.TouchpadPro</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0.0-beta.1</string>
-<key>CFBundleVersion</key><string>101</string>
+<key>CFBundleShortVersionString</key><string>1.0.0-beta.2</string>
+<key>CFBundleVersion</key><string>102</string>
 <key>CFBundleIconFile</key><string>Pad.icns</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSAppleEventsUsageDescription</key><string>Touchpad Pro uses Music and Spotify for track information and player volume.</string>
