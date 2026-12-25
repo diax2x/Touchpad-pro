@@ -1,0 +1,744 @@
+import AppKit
+import ServiceManagement
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum Page: String, Choice {
+    case zones = "Зоны"
+    case studio = "Студия"
+    case profiles = "Профили"
+    case panels = "Панели"
+    case controls = "Управление"
+    case appearance = "Оформление"
+    case system = "Система"
+}
+extension Place {
+    var tint: Color {
+        switch self {
+        case .left: return .orange
+        case .right: return .teal
+        case .top: return .indigo
+        case .bottom: return .blue
+        case .center: return .secondary
+        default: return .purple
+        }
+    }
+}
+extension Command {
+    var glyph: String {
+        switch self {
+        case .running: return "macwindow.on.rectangle"
+        case .favorites: return "star.fill"
+        case .volume, .player_Volume: return "speaker.wave.2.fill"
+        case .brightness: return "sun.max.fill"
+        case .keyboard: return "keyboard"
+        case .off: return "plus"
+        case .radial: return "circle.grid.3x3"
+        case .tabs: return "square.on.square"
+        default: return "bolt.fill"
+        }
+    }
+}
+struct Pad: View {
+    @ObservedObject var engine: Engine
+    let profile: Profile
+    @Binding var selected: Place
+    @State private var hover: Place?
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.colorScheme) var scheme
+    var look: Appearance { engine.prefs.appearance }
+    func zone(_ place: Place, _ w: Double, _ h: Double) -> some View {
+        let region = profile[place]
+        let command = region[.slide].command
+        let side = place.edge?.vertical == true
+        let active = (engine.live ?? selected) == place
+        let gap = 7.0
+        let top = max(37, h * profile[.top].width)
+        let bottom = max(37, h * profile[.bottom].width)
+        let edgeHeight = place == .top ? top : bottom
+        let corner = min(48.0, min(top, bottom))
+        let width =
+            place.corner
+            ? corner : place == .center ? 144 : side ? max(36, w * region.width) : w - 2 * (corner + gap)
+        let height = place.corner ? corner : place == .center ? 84 : side ? h - top - bottom - 2 * gap : edgeHeight
+        let x =
+            place.corner
+            ? (place.leftSide ? width / 2 : w - width / 2)
+            : place == .left ? width / 2 : place == .right ? w - width / 2 : w / 2
+        let y =
+            place.corner
+            ? (place.high ? top / 2 : h - bottom / 2)
+            : place == .top ? height / 2 : place == .bottom ? h - height / 2 : (h + top - bottom) / 2
+        let color = place == .center || active ? look.accent : place.tint
+        let shape = RoundedRectangle(cornerRadius: min(18, min(width, height) * 0.43), style: .continuous)
+        return Button {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { selected = place }
+        } label: {
+            Group {
+                if place == .center {
+                    VStack(spacing: 6) {
+                        Image(systemName: region.active ? command.glyph : "command").font(
+                            .system(size: 28, weight: .medium))
+                        Text(profile.modifier.title).font(.callout.weight(.medium))
+                    }
+                } else if place.corner {
+                    Image(
+                        systemName: region.active
+                            ? (command == .off ? "smallcircle.filled.circle" : command.glyph) : "plus"
+                    ).font(.system(size: 14, weight: .medium))
+                } else {
+                    HStack(spacing: 8) {
+                        Image(systemName: command.glyph).font(.system(size: 16, weight: .medium))
+                        if !side { Text(command.title).fontWeight(.semibold).lineLimit(1) }
+                    }
+                }
+            }
+            .foregroundStyle(
+                active ? Color.white : region.active || place == .center ? Color.primary : Color.secondary
+            )
+            .frame(width: width, height: height)
+            .background {
+                if active {
+                    shape.fill(color.gradient).shadow(color: color.opacity(0.32), radius: 7, y: 3)
+                } else {
+                    shape.fill(color.opacity(region.active ? 0.13 : 0))
+                    shape.fill(.primary.opacity(hover == place ? 0.11 : 0.045))
+                }
+            }
+            .overlay(shape.strokeBorder(.white.opacity(scheme == .dark ? 0.16 : 0.55)))
+            .contentShape(shape)
+        }.buttonStyle(.plain)
+            .help(place.title + " · " + command.title).accessibilityLabel(place.title)
+            .onHover { if $0 { hover = place } else if hover == place { hover = nil } }
+            .position(x: x, y: y)
+    }
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                ForEach(Place.allCases, id: \.self) { zone($0, w, h) }
+                ForEach(profile.fields) { field in
+                    FieldShape(field: field).fill(Color.teal.opacity(engine.liveField == field.id ? 0.85 : 0.26))
+                        .overlay(Text(field.name).font(.caption2).lineLimit(1))
+                        .frame(width: w * field.w, height: h * field.h)
+                        .position(x: w * (field.x + field.w / 2), y: h * (field.y + field.h / 2)).allowsHitTesting(
+                            false)
+                }
+                if let p = engine.point {
+                    Circle().fill(.white).frame(width: 14, height: 14).padding(5).background(
+                        look.accent.opacity(0.5), in: Circle()
+                    ).shadow(radius: 4)
+                        .position(x: p.x * w, y: (1 - p.y) * h).allowsHitTesting(false)
+                }
+            }
+        }.aspectRatio(1.56, contentMode: .fit).padding(12)
+            .pane(look, radius: look.glass.curvature + 4)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: engine.live)
+    }
+}
+
+struct SettingsView: View {
+    @ObservedObject var engine: Engine
+    @AppStorage("language") var language = "ru"
+    @AppStorage("trained") var trained = false
+    @State private var page = Page.zones
+    @State private var selected = Place.bottom
+    @State private var trigger = Trigger.slide
+    @State private var profileID: UUID?
+    @State private var startup = SMAppService.mainApp.status == .enabled
+    @State private var problem: String?
+    @State private var tutorial = false
+    @State private var preset = Preset.standard
+    @State private var incoming: Preferences?
+    var profile: Binding<Profile> {
+        let id = profileID ?? engine.prefs.profiles.first?.id
+        return Binding(
+            get: { engine.prefs.profiles.first { $0.id == id } ?? engine.prefs.profiles.first ?? Profile() },
+            set: { new in
+                if let i = engine.prefs.profiles.firstIndex(where: { $0.id == new.id }) {
+                    engine.prefs.profiles[i] = new
+                }
+            })
+    }
+    var region: Binding<Region> {
+        let target = profile
+        let place = selected
+        return Binding(get: { target.wrappedValue[place] }, set: { target.wrappedValue[place] = $0 })
+    }
+    var rule: Binding<Rule> {
+        let target = region
+        let t = trigger
+        return Binding(get: { target.wrappedValue[t] }, set: { target.wrappedValue[t] = $0 })
+    }
+    var profiles: some View {
+        Picker(
+            tr("Профиль", "Profile"), selection: Binding(get: { profile.wrappedValue.id }, set: { profileID = $0 })
+        ) {
+            ForEach(engine.prefs.profiles) { p in Text(p.name.isEmpty ? p.modifier.title : p.name).tag(p.id) }
+        }
+    }
+    var look: Appearance {
+        var value = engine.prefs.appearance
+        if CommandLine.arguments.contains("--check") {
+            if CommandLine.arguments.contains("--light") { value.glass.theme = .light }
+            if CommandLine.arguments.contains("--dark") { value.glass.theme = .dark }
+            if CommandLine.arguments.contains("--clear") { value.glass.material = .clear }
+        }
+        return value
+    }
+    var body: some View {
+        GeometryReader { geometry in
+            HStack(spacing: 18) {
+                NavigationRail(page: $page, engine: engine, compact: geometry.size.width < 1080)
+                VStack(spacing: 12) {
+                    SettingsTopBar(page: page, engine: engine)
+                    Group {
+                        switch page {
+                        case .zones: zones
+                        case .studio: Workshop(engine: engine, profile: profile)
+                        case .profiles: profilePage
+                        case .panels:
+                            Form {
+                                GroupEditor(engine: engine, groups: $engine.prefs.panels, macros: false)
+                                GroupEditor(engine: engine, groups: $engine.prefs.macros, macros: true)
+                            }
+                        case .controls: controls
+                        case .appearance: appearance
+                        case .system: system
+                        }
+                    }.formStyle(.grouped).scrollContentBackground(.hidden).frame(
+                        maxWidth: .infinity, maxHeight: .infinity
+                    )
+                    .background { if page != .zones { Color.clear.pane(look) } }
+                    .clipShape(RoundedRectangle(cornerRadius: look.glass.curvature))
+
+                    HStack {
+                        Circle().fill(engine.connected ? Color.mint : Color.gray).frame(width: 8, height: 8)
+                        Text(
+                            engine.paused != nil
+                                ? tr("Пауза", "Paused")
+                                : !engine.config.enabled
+                                    ? tr("Выключено", "Disabled")
+                                    : !engine.connected
+                                        ? tr("Нет трекпада", "No trackpad")
+                                        : engine.testing
+                                            ? (engine.report.isEmpty
+                                                ? tr("Тест без запуска команд", "Test without executing actions")
+                                                : engine.report)
+                                            : engine.pressed
+                                                ? tr("Жест активен", "Gesture active")
+                                                : engine.seenTouch
+                                                    ? tr("Касания распознаются", "Touch detected")
+                                                    : tr("Коснитесь трекпада", "Touch the trackpad")
+                        ).lineLimit(1)
+                        Spacer()
+                        if engine.connected && !engine.filtering {
+                            Button {
+                                engine.requestPermission()
+                            } label: {
+                                Label(
+                                    tr("Разрешить фиксацию курсора", "Allow cursor lock"), systemImage: "lock.open"
+                                )
+                            }.glassButton()
+                        } else if engine.filtering {
+                            Label(tr("Фильтр активен", "Filter active"), systemImage: "checkmark.circle")
+                        }
+                        Button {
+                            engine.reconnect()
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }.glassButton().help(tr("Переподключить", "Reconnect"))
+                    }.padding(.horizontal, 14).frame(height: 42).foregroundStyle(.primary.opacity(0.82))
+                }
+            }.padding(.horizontal, 16).padding(.bottom, 16).padding(.top, 8)
+        }
+        .frame(minWidth: 960, minHeight: 605)
+        .background(Aurora(look: look))
+        .preferredColorScheme(look.scheme)
+        .onChange(of: look.glass.theme, initial: true) { _, _ in
+            NSApp.appearance = look.scheme.map { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua)! }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .init("CheckPage"))) { event in
+            if let next = event.object as? Page { page = next }
+        }
+        .onAppear {
+            if !trained && UserDefaults.standard.data(forKey: "settings1") == nil
+                && !CommandLine.arguments.contains("--check")
+            {
+                tutorial = true
+            }
+        }
+        .onChange(of: language) { _, _ in
+            engine.report = ""
+            NotificationCenter.default.post(name: .init("LocaleChanged"), object: nil)
+        }
+        .sheet(isPresented: $tutorial) { welcome }
+        .alert("Touchpad Pro", isPresented: Binding(get: { problem != nil }, set: { _ in problem = nil })) {
+            Button("OK") {}
+        } message: {
+            Text(problem ?? "")
+        }
+        .alert(
+            tr("Заменить профили и настройки?", "Replace profiles and preferences?"),
+            isPresented: Binding(get: { incoming != nil }, set: { if !$0 { incoming = nil } })
+        ) {
+            Button(tr("Импортировать", "Import")) {
+                if let incoming {
+                    engine.testing = true
+                    engine.prefs = incoming
+                    profileID = nil
+                }
+                incoming = nil
+            }
+            Button(tr("Отмена", "Cancel"), role: .cancel) { incoming = nil }
+        } message: {
+            Text(
+                tr(
+                    "Импортируйте только доверенные файлы. Настройки могут открывать файлы и запускать команды. Сначала включится тестовый режим.",
+                    "Use trusted files only. Settings may open files and trigger commands. Test mode will be enabled."
+                ))
+        }
+    }
+    var welcome: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(tr("Настроим первый жест", "Set up your first gesture")).font(.title.bold())
+            pick(tr("Набор", "Preset"), $preset)
+            Text(
+                tr(
+                    "Включите тест, удерживайте выбранную клавишу и проведите пальцем вдоль края. Точка покажет касание, а внизу появится распознанная команда. Выключите тест для обычной работы.",
+                    "Start the test, hold the chosen key and slide along an edge. Watch the dot and the detected command below. Turn off Test to run commands."
+                ))
+            HStack {
+                Button(tr("Оставить как есть", "Keep current settings")) {
+                    trained = true
+                    tutorial = false
+                }
+                Spacer()
+                Button(tr("Начать тест", "Start test")) {
+                    if preset != .standard {
+                        var new = preset.make(engine.defaults)
+                        if trained || UserDefaults.standard.data(forKey: "settings1") != nil
+                            || UserDefaults.standard.data(forKey: "profilesV1") != nil
+                        {
+                            new.modifier =
+                                Modifier.allCases.first { key in
+                                    !engine.prefs.profiles.contains { $0.modifier == key }
+                                } ?? .right_Command
+                            engine.prefs.profiles.append(new)
+                        } else {
+                            engine.prefs.profiles = [new]
+                        }
+                        profileID = new.id
+                    }
+                    page = .zones
+                    engine.testing = true
+                    trained = true
+                    tutorial = false
+                }.keyboardShortcut(.defaultAction)
+            }
+        }.padding(32).frame(width: 500)
+    }
+    var zones: some View {
+        HStack(spacing: 20) {
+            VStack(spacing: 20) {
+                VStack(spacing: 12) {
+                    HStack {
+                        Image(systemName: "person.crop.circle").foregroundStyle(look.accent)
+                        Text(tr("Профиль", "Profile"))
+                        Spacer()
+                        profiles.labelsHidden()
+                    }
+                    Divider()
+                    HStack {
+                        Image(systemName: "keyboard").foregroundStyle(look.accent)
+                        Text(tr("Активация", "Activation"))
+                        Spacer()
+                        pick("", profile.modifier).labelsHidden()
+                    }
+                }.padding(18).pane(look)
+                Spacer(minLength: 0)
+                Pad(engine: engine, profile: profile.wrappedValue, selected: $selected).frame(
+                    maxWidth: 600, maxHeight: 385)
+                Text(tr("Выберите край, угол или центр трекпада", "Select an edge, corner or the center")).font(
+                    .callout
+                ).foregroundStyle(.primary.opacity(0.78))
+                Spacer(minLength: 0)
+            }.frame(maxWidth: .infinity)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 13) {
+                        HStack {
+                            Circle().fill(selected.tint).frame(width: 11, height: 11)
+                            Text(selected.title).font(.title2.bold())
+                            Spacer()
+                            Button {
+                                region.wrappedValue = .standard(selected, legacy: engine.defaults)
+                            } label: {
+                                Image(systemName: "arrow.counterclockwise")
+                            }.glassButton().help(tr("Сбросить зону", "Reset zone"))
+                        }
+                        scale(tr("Размер", "Size"), region.width, 0.07...0.30)
+                        Picker(tr("Жест", "Gesture"), selection: $trigger) {
+                            ForEach(Trigger.allCases, id: \.self) { t in
+                                Text((region.wrappedValue[t].command == .off ? "" : "• ") + t.title).tag(t)
+                                    .disabled(
+                                        (t == .outward && selected != .center)
+                                            || (t == .inward && selected == .center)
+                                    )
+                            }
+                        }.onChange(of: selected) { _, _ in trigger = .slide }
+                        if selected == .center && region.wrappedValue[.slide].command != .off
+                            && region.wrappedValue[.outward].command != .off
+                        {
+                            Text(
+                                tr(
+                                    "Скольжение сработает раньше свайпа из центра. Отключите одно из назначений.",
+                                    "Slide triggers before outward swipe. Disable one binding.")
+                            ).foregroundStyle(.orange)
+                        }
+                        RuleEditor(
+                            engine: engine, rule: rule, slide: trigger == .slide, center: selected == .center
+                        )
+                        .id("\(selected)-\(trigger)-\(profile.wrappedValue.id)")
+                        if trigger == .slide {
+                            scale(tr("Скорость", "Speed"), region.speed, 0.4...2)
+                            DynamicsEditor(region: region)
+                                .onChange(of: rule.wrappedValue.command) { _, cmd in
+                                    if (!cmd.adjustable && !cmd.directional)
+                                        || region.wrappedValue.perpendicular == cmd
+                                    {
+                                        region.wrappedValue.perpendicular = .off
+                                    }
+                                }
+                            if rule.wrappedValue.command.adjustable { pick(tr("Шаг", "Step"), region.precision) }
+                        }
+                        if rule.wrappedValue.command == .favorites { Resources(entries: region.favorites) }
+                        if rule.wrappedValue.command == .running && engine.prefs.appearance.windowMode == true {
+                            Text(
+                                tr(
+                                    "Поперёк края — выбор окна. Для отмены нажмите Esc.",
+                                    "Move across for windows. Press Esc to cancel.")
+                            ).foregroundStyle(.secondary)
+                        } else if rule.wrappedValue.command.selector {
+                            Text(
+                                tr(
+                                    "Для отмены проведите к центру или нажмите Esc. Без клавиши выбор подтверждается при отрыве пальца.",
+                                    "Swipe inward or press Esc to cancel. Without a key, lift to confirm.")
+                            ).foregroundStyle(.primary.opacity(0.73)).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }.padding(20)
+                }
+                if rule.wrappedValue.command != .off {
+                    Divider().padding(.horizontal, 18)
+                    Button {
+                        engine.demo(rule.wrappedValue, region.wrappedValue)
+                    } label: {
+                        Label(tr("Предпросмотр", "Preview"), systemImage: "eye").frame(maxWidth: .infinity)
+                    }.controlSize(.large).glassButton().tint(look.accent).padding(.horizontal, 20).padding(
+                        .vertical, 14)
+                }
+            }.frame(width: 378).clipShape(RoundedRectangle(cornerRadius: look.glass.curvature)).pane(look)
+        }
+    }
+    func devicePicker(_ label: String, _ binding: Binding<String>) -> some View {
+        Picker(label, selection: binding) {
+            Text(tr("Все", "All")).tag("")
+            ForEach(engine.devices, id: \.self) { id in Text("Trackpad · " + id.suffix(6)).tag(id) }
+            if !binding.wrappedValue.isEmpty && !engine.devices.contains(binding.wrappedValue) {
+                Text("Offline · " + binding.wrappedValue.suffix(6)).tag(binding.wrappedValue)
+            }
+        }
+    }
+    var profilePage: some View {
+        Form {
+            Section(tr("Слои и контекст", "Layers and context")) {
+                profiles
+                TextField(tr("Название", "Name"), text: profile.name)
+                Toggle(tr("Активен", "Active"), isOn: profile.enabled)
+                pick(tr("Активация", "Activation"), profile.modifier)
+                appField(tr("Приложение · пусто для всех", "App ID · empty for all"), profile.bundle)
+                devicePicker(tr("Устройство профиля", "Profile device"), profile.device)
+                if conflict {
+                    Label(
+                        tr(
+                            "Уже есть профиль с теми же условиями. Работает первый.",
+                            "Duplicate conditions. The first matching profile wins."),
+                        systemImage: "exclamationmark.triangle"
+                    ).foregroundStyle(.orange)
+                }
+                HStack {
+                    pick(tr("Набор", "Preset"), $preset)
+                    Button(tr("Создать", "Create")) {
+                        var p = preset.make(engine.defaults)
+                        p.modifier =
+                            Modifier.allCases.first { key in !engine.prefs.profiles.contains { $0.modifier == key }
+                            } ?? .right_Command
+                        engine.prefs.profiles.append(p)
+                        profileID = p.id
+                    }
+                    Button(tr("Удалить", "Delete"), role: .destructive) {
+                        let id = profile.wrappedValue.id
+                        profileID = nil
+                        engine.prefs.profiles.removeAll { $0.id == id }
+                    }.disabled(engine.prefs.profiles.count < 2)
+                }
+            }
+            Catalog(engine: engine, selected: $profileID)
+            Section(tr("Исключения", "Exceptions")) {
+                appField(tr("Отключить в приложениях", "Disable in apps"), $engine.prefs.excluded, multiple: true)
+                Toggle(tr("Исключать игры", "Exclude games"), isOn: $engine.prefs.games)
+                Toggle(tr("Исключать полноэкранный режим", "Exclude full screen"), isOn: $engine.prefs.fullscreen)
+            }
+            Section(tr("Переключатель приложений", "App switcher")) {
+                Toggle(tr("Только видимый рабочий стол", "Current Space only"), isOn: $engine.prefs.currentSpace)
+                Toggle(tr("Скрывать свёрнутые", "Hide minimized"), isOn: $engine.prefs.skipMinimized)
+                appField(tr("Скрывать", "Hide"), $engine.prefs.hidden, multiple: true)
+                appField(tr("Закрепить", "Pin"), $engine.prefs.pinned, multiple: true)
+            }
+        }
+    }
+    var conflict: Bool {
+        let p = profile.wrappedValue
+        return p.enabled
+            && engine.prefs.profiles.contains {
+                $0.enabled && $0.id != p.id && $0.modifier == p.modifier && $0.bundle == p.bundle
+                    && $0.device == p.device
+            }
+    }
+    func guardSection(_ title: String, _ binding: Binding<Protection>) -> some View {
+        Section(title) {
+            Toggle(tr("Отсекать крупные касания", "Reject large contacts"), isOn: binding.palm)
+            scale(tr("Задержка после печати", "Typing delay"), binding.delay, 0...2, 0.01, " ms")
+            scale(tr("Минимальный путь", "Minimum travel"), binding.minimum, 0.01...0.12)
+            scale(tr("Допустимый угол", "Angle tolerance"), binding.angle, 10...75, 1, "°")
+        }
+    }
+    var controls: some View {
+        Form {
+            Section {
+                scale(
+                    tr("Интервал двойного касания", "Double tap interval"), $engine.prefs.interval, 0.15...0.7,
+                    0.01, " ms")
+                devicePicker(tr("Принимать касания", "Accept input"), $engine.prefs.onlyDevice)
+                pick(tr("Регулировка яркости", "Brightness target"), $engine.prefs.display)
+            }
+            guardSection(tr("С клавишей", "With modifier"), $engine.prefs.normal)
+            guardSection(tr("Без клавиши", "Without modifier"), $engine.prefs.bare)
+            Section(tr("Виброотклик", "Haptics")) {
+                Toggle(tr("Включить", "Enable"), isOn: $engine.config.haptics)
+                Picker(
+                    tr("Характер отклика", "Pattern"),
+                    selection: Binding(
+                        get: { engine.prefs.appearance.pulse ?? 0 }, set: { engine.prefs.appearance.pulse = $0 })
+                ) {
+                    Text(tr("Привязка", "Alignment")).tag(0)
+                    Text(tr("Лёгкий", "Generic")).tag(1)
+                    Text(tr("Уровень", "Level change")).tag(2)
+                }
+                Toggle(tr("Начало", "Start"), isOn: $engine.prefs.feedback.start)
+                Toggle(tr("Шаг", "Step"), isOn: $engine.prefs.feedback.step)
+                Toggle(tr("Выбор", "Selection"), isOn: $engine.prefs.feedback.selection)
+                Toggle(tr("Минимум и максимум", "Limits"), isOn: $engine.prefs.feedback.limit)
+                Toggle(tr("Отмена", "Cancel"), isOn: $engine.prefs.feedback.cancel)
+            }
+        }
+    }
+    var appearance: some View {
+        let look = $engine.prefs.appearance
+        return Form {
+            GlassControls(look: look)
+            Section(tr("Цвет акцента", "Accent color")) {
+                HStack {
+                    ForEach([0.04, 0.12, 0.42, 0.55, 0.65, 0.77, 0.94], id: \.self) { hue in
+                        Button {
+                            look.hue.wrappedValue = hue
+                        } label: {
+                            Circle().fill(Color(hue: hue, saturation: 0.7, brightness: 1)).frame(
+                                width: 24, height: 24)
+                        }.buttonStyle(.plain).overlay {
+                            if abs(look.hue.wrappedValue - hue) < 0.001 {
+                                Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                    }
+                    Spacer()
+                    Capsule().fill(Color(hue: look.hue.wrappedValue, saturation: 0.7, brightness: 1)).frame(
+                        width: 170, height: 9)
+                }
+                Toggle(
+                    tr("Выбор окна поперёк края", "Select window on second axis"),
+                    isOn: Binding(
+                        get: { look.windowMode.wrappedValue == true }, set: { look.windowMode.wrappedValue = $0 }))
+                Toggle(
+                    tr("Миниатюры окон", "Window previews"),
+                    isOn: Binding(
+                        get: { look.thumbnails.wrappedValue == true },
+                        set: { value in
+                            if value && !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
+                            look.thumbnails.wrappedValue = value
+                        }))
+                if look.thumbnails.wrappedValue == true && !CGPreflightScreenCaptureAccess() {
+                    Text(
+                        tr(
+                            "Разрешите запись экрана в настройках macOS и перезапустите приложение.",
+                            "Allow Screen Recording in macOS and relaunch.")
+                    ).foregroundStyle(.orange)
+                }
+            }
+            Section(tr("Индикатор", "Indicator")) {
+                pick(tr("Стиль", "Style"), look.style)
+                pick(tr("Положение", "Position"), look.position)
+                Button(tr("Показать индикатор", "Show indicator")) {
+                    engine.demo(Rule(command: .volume), Region())
+                }
+            }
+            Section(tr("Панели", "Panels")) {
+                scale(tr("Иконки", "Icons"), look.size, 32...90, 1, " pt")
+                scale(tr("Непрозрачность", "Opacity"), look.opacity, 0.35...1)
+                scale(tr("Скругление", "Radius"), look.radius, 0...38, 1, " pt")
+                scale(tr("Интервал", "Spacing"), look.gap, 0...24, 1, " pt")
+                scale(tr("Цвет выделения", "Selection hue"), look.hue, 0...1)
+                Toggle(tr("Показывать названия", "Show names"), isOn: look.names)
+                Button(tr("Показать панель", "Show panel")) { engine.demo(Rule(command: .running), Region()) }
+            }
+        }
+    }
+    var system: some View {
+        Form {
+            Section {
+                Picker("Language", selection: $language) {
+                    Text("Русский").tag("ru")
+                    Text("English").tag("en")
+                }
+                Toggle(
+                    tr("Запуск при входе", "Launch at login"),
+                    isOn: Binding(
+                        get: { startup },
+                        set: { value in
+                            do {
+                                if value {
+                                    try SMAppService.mainApp.register()
+                                } else {
+                                    try SMAppService.mainApp.unregister()
+                                }
+                                startup = SMAppService.mainApp.status == .enabled
+                                if value && !startup { SMAppService.openSystemSettingsLoginItems() }
+                            } catch { problem = error.localizedDescription }
+                        }))
+                HStack {
+                    Button(tr("Обучение", "Tutorial")) { tutorial = true }
+                    Spacer()
+                    Text(tr("Пауза", "Pause"))
+                    ForEach([5, 15, 30], id: \.self) { n in Button("\(n) " + tr("мин", "min")) { engine.pause(n) }
+                    }
+                }
+            }
+            Section(tr("Диагностика", "Diagnostics")) {
+                PerformanceView()
+                if !engine.connected {
+                    Text(
+                        tr(
+                            "Включите жесты или переподключите трекпад.",
+                            "Enable input or reconnect your trackpad."))
+                } else if !engine.filtering {
+                    Text(
+                        AXIsProcessTrusted()
+                            ? tr(
+                                "Фильтр не запустился. Переподключите устройство.",
+                                "Filter unavailable. Reconnect device.")
+                            : tr(
+                                "Работает резервный возврат курсора. Для блокировки разрешите универсальный доступ.",
+                                "Pointer fallback only. Allow Accessibility for filtering.")
+                    ).foregroundStyle(.orange)
+                }
+                LabeledContent("Accessibility", value: AXIsProcessTrusted() ? "✓" : "—")
+                LabeledContent(tr("Фильтр курсора", "Pointer filter"), value: engine.filtering ? "✓" : "—")
+                LabeledContent(
+                    tr("Трекпады", "Trackpads"), value: "\(engine.devices.count) · " + engine.device.suffix(6))
+                LabeledContent(
+                    tr("Аудиовыходы", "Audio outputs"),
+                    value: AudioProperty.outputs().map { ($0.selected ? "✓ " : "") + $0.name }.joined(
+                        separator: ", "))
+                if conflict {
+                    Text(
+                        tr(
+                            "Конфликт профилей. Проверьте условия активации.",
+                            "Conflicting profiles. Check conditions.")
+                    ).foregroundStyle(.orange)
+                }
+                Button(tr("Универсальный доступ…", "Accessibility…")) { engine.requestPermission() }
+            }
+            Section(tr("Настройки JSON", "JSON settings")) {
+                SyncControl(engine: engine, sync: engine.sync)
+                HStack {
+                    Button(tr("Экспорт…", "Export…")) { export() }
+                    Button(tr("Импорт…", "Import…")) { load() }
+                    Button(tr("Сохранить в iCloud Drive…", "Save to iCloud Drive…")) { export(cloud: true) }
+                    Button(tr("Из iCloud Drive…", "From iCloud Drive…")) { load(cloud: true) }
+                }
+                Text(
+                    tr(
+                        "Файл содержит пути, сайты и команды. Для переноса на другой Mac выберите тот же файл в iCloud Drive.",
+                        "Includes paths, sites and actions. To transfer to another Mac, choose the same file in iCloud Drive."
+                    )
+                ).foregroundStyle(.secondary)
+            }
+        }
+    }
+    func cloudDirectory() throws -> URL {
+        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
+            "Library/Mobile Documents/com~apple~CloudDocs")
+        guard FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileNoSuchFile) }
+        return url
+    }
+    func export(cloud: Bool = false) {
+        do {
+            let panel = NSSavePanel()
+            if cloud { panel.directoryURL = try cloudDirectory() }
+            panel.nameFieldStringValue = "Touchpad Pro.json"
+            panel.allowedContentTypes = [.json]
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(engine.prefs)
+            _ = try Preferences.checked(data)
+            try data.write(to: url, options: .atomic)
+        } catch { problem = error.localizedDescription }
+    }
+    func load(cloud: Bool = false) {
+        do {
+            let panel = NSOpenPanel()
+            if cloud { panel.directoryURL = try cloudDirectory() }
+            panel.allowedContentTypes = [.json]
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= 4_000_000 else {
+                throw CocoaError(.fileReadTooLarge)
+            }
+            incoming = try Preferences.checked(Data(contentsOf: url))
+        } catch { problem = error.localizedDescription }
+    }
+}
+
+struct SyncControl: View {
+    @ObservedObject var engine: Engine
+    @ObservedObject var sync: SettingsSync
+    var body: some View {
+        Toggle(
+            tr("Автосохранение в iCloud Drive", "Auto-sync via iCloud Drive"),
+            isOn: Binding(get: { sync.enabled }, set: { sync.configure($0, engine: engine) }))
+        if sync.incoming != nil {
+            Text(
+                tr(
+                    "В iCloud есть другая версия. Применяйте только доверенные команды. Текущие профили будут заменены, включится тест.",
+                    "A different cloud version is available. Only accept trusted actions. Replaces local profiles and enables Test."
+                ))
+            HStack {
+                Button(tr("Применить из iCloud", "Apply from iCloud")) { sync.accept(engine) }
+                Button(tr("Отключить синхронизацию", "Stop sync")) { sync.configure(false, engine: engine) }
+            }
+        }
+        if let issue = sync.issue { Text(issue).foregroundStyle(.orange) }
+    }
+}

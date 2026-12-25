@@ -1,0 +1,11 @@
+[
+  {"name":"Developer Pro","bundle":"com.microsoft.VSCode","edges":["tabs","scroll","running","zoom"]},
+  {"name":"Photoshop","bundle":"com.adobe.Photoshop","edges":["tabs","brightness","history","zoom"]},
+  {"name":"Final Cut Pro","bundle":"com.apple.FinalCut","edges":["frames","volume","play_Pause","zoom"]},
+  {"name":"Blender","bundle":"org.blenderfoundation.blender","edges":["scroll","volume","middle_Click","brightness"]},
+  {"name":"Roblox Studio","bundle":"com.roblox.RobloxStudio","edges":["tabs","scroll","running","zoom"]},
+  {"name":"Trading","bundle":"","edges":["tabs","scroll","running","zoom"]},
+  {"name":"Student","bundle":"","edges":["tabs","volume","history","brightness"]},
+  {"name":"YouTube","bundle":"","edges":["playback_Speed","volume","seek","brightness"],"double":"play_Pause"},
+  {"name":"Spotify","bundle":"com.spotify.client","edges":["next_Track","player_Volume","previous_Track","volume"],"double":"play_Pause"}
+]
