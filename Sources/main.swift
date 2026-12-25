@@ -13,6 +13,13 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
     #if RELEASE_UPDATES
         private var updater: SPUStandardUpdaterController?
     #endif
+    #if RELEASE_UPDATES
+        var checksUpdates: Bool {
+            get { updater?.updater.automaticallyChecksForUpdates ?? false }
+            set { updater?.updater.automaticallyChecksForUpdates = newValue }
+        }
+        func checkUpdates() { updater?.checkForUpdates(nil) }
+    #endif
     var status: NSStatusItem!
     var window: NSWindow!
     var toggle: NSMenuItem!
@@ -27,10 +34,24 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
             NSApp.terminate(nil)
             return
         }
+        if !diagnostic
+            && (Bundle.main.bundleURL.path.hasPrefix("/Volumes/")
+                || Bundle.main.bundleURL.path.contains("/AppTranslocation/"))
+        {
+            let alert = NSAlert()
+            alert.messageText = tr("Установите Touchpad Pro", "Install Touchpad Pro")
+            alert.informativeText = tr(
+                "Перетащите приложение в «Программы» и откройте его оттуда, чтобы сохранить разрешения и получать обновления.",
+                "Drag the app into Applications and open it there to keep permissions and receive updates.")
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         status.button?.image =
             NSImage(
-                systemSymbolName: "rectangle.bottomthird.inset.filled", accessibilityDescription: "Touchpad Pro")
+                systemSymbolName: "rectangle.bottomthird.inset.filled", accessibilityDescription: "Touchpad Pro"
+            )
             ?? NSImage(systemSymbolName: "command", accessibilityDescription: "Touchpad Pro")
         status.button?.toolTip = "Touchpad Pro"
         profileObserver = engine.$activeName.removeDuplicates().sink { [weak self] value in
@@ -50,7 +71,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
         let host = NSHostingView(rootView: SettingsView(engine: engine))
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1150, height: 710),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
             defer: false)
         window.title = "Touchpad Pro"
         window.titleVisibility = .hidden
@@ -85,7 +107,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
             UserDefaults.standard.set(report, forKey: "lastInputCheck")
             if CommandLine.arguments.contains("--screens") {
                 if CommandLine.arguments.contains("--light") { NSApp.appearance = NSAppearance(named: .aqua) }
-                if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+                if CommandLine.arguments.contains("--dark") {
+                    NSApp.appearance = NSAppearance(named: .darkAqua)
+                }
                 if CommandLine.arguments.contains("--compact") {
                     window.setContentSize(NSSize(width: 965, height: 640))
                 }
@@ -101,7 +125,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
                             try await Task.sleep(nanoseconds: 450_000_000)
                             let content = try await SCShareableContent.currentProcess
                             guard
-                                let own = content.windows.first(where: { Int($0.windowID) == window.windowNumber })
+                                let own = content.windows.first(where: {
+                                    Int($0.windowID) == window.windowNumber
+                                })
                             else {
                                 print("No window")
                                 return
@@ -112,10 +138,12 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
                             cfg.showsCursor = false
                             cfg.ignoreShadowsSingleWindow = true
                             let image = try await SCScreenshotManager.captureImage(
-                                contentFilter: SCContentFilter(desktopIndependentWindow: own), configuration: cfg)
+                                contentFilter: SCContentFilter(desktopIndependentWindow: own),
+                                configuration: cfg)
                             let data = NSBitmapImageRep(cgImage: image).representation(
                                 using: .png, properties: [:])
-                            let folder = URL(fileURLWithPath: FileManager.default.currentDirectoryPath + "/.build")
+                            let folder = URL(
+                                fileURLWithPath: FileManager.default.currentDirectoryPath + "/.build")
                             try data?.write(to: folder.appendingPathComponent("page-\(i).png"))
                             if i == 0 { try data?.write(to: folder.appendingPathComponent("preview.png")) }
                         }

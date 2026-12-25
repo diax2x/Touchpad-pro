@@ -60,7 +60,8 @@ struct Pad: View {
         let width =
             place.corner
             ? corner : place == .center ? 144 : side ? max(36, w * region.width) : w - 2 * (corner + gap)
-        let height = place.corner ? corner : place == .center ? 84 : side ? h - top - bottom - 2 * gap : edgeHeight
+        let height =
+            place.corner ? corner : place == .center ? 84 : side ? h - top - bottom - 2 * gap : edgeHeight
         let x =
             place.corner
             ? (place.leftSide ? width / 2 : w - width / 2)
@@ -119,11 +120,13 @@ struct Pad: View {
             ZStack {
                 ForEach(Place.allCases, id: \.self) { zone($0, w, h) }
                 ForEach(profile.fields) { field in
-                    FieldShape(field: field).fill(Color.teal.opacity(engine.liveField == field.id ? 0.85 : 0.26))
-                        .overlay(Text(field.name).font(.caption2).lineLimit(1))
-                        .frame(width: w * field.w, height: h * field.h)
-                        .position(x: w * (field.x + field.w / 2), y: h * (field.y + field.h / 2)).allowsHitTesting(
-                            false)
+                    FieldShape(field: field).fill(
+                        Color.teal.opacity(engine.liveField == field.id ? 0.85 : 0.26)
+                    )
+                    .overlay(Text(field.name).font(.caption2).lineLimit(1))
+                    .frame(width: w * field.w, height: h * field.h)
+                    .position(x: w * (field.x + field.w / 2), y: h * (field.y + field.h / 2)).allowsHitTesting(
+                        false)
                 }
                 if let p = engine.point {
                     Circle().fill(.white).frame(width: 14, height: 14).padding(5).background(
@@ -173,7 +176,8 @@ struct SettingsView: View {
     }
     var profiles: some View {
         Picker(
-            tr("Профиль", "Profile"), selection: Binding(get: { profile.wrappedValue.id }, set: { profileID = $0 })
+            tr("Профиль", "Profile"),
+            selection: Binding(get: { profile.wrappedValue.id }, set: { profileID = $0 })
         ) {
             ForEach(engine.prefs.profiles) { p in Text(p.name.isEmpty ? p.modifier.title : p.name).tag(p.id) }
         }
@@ -224,7 +228,8 @@ struct SettingsView: View {
                                         ? tr("Нет трекпада", "No trackpad")
                                         : engine.testing
                                             ? (engine.report.isEmpty
-                                                ? tr("Тест без запуска команд", "Test without executing actions")
+                                                ? tr(
+                                                    "Тест без запуска команд", "Test without executing actions")
                                                 : engine.report)
                                             : engine.pressed
                                                 ? tr("Жест активен", "Gesture active")
@@ -238,7 +243,8 @@ struct SettingsView: View {
                                 engine.requestPermission()
                             } label: {
                                 Label(
-                                    tr("Разрешить фиксацию курсора", "Allow cursor lock"), systemImage: "lock.open"
+                                    tr("Разрешить фиксацию курсора", "Allow cursor lock"),
+                                    systemImage: "lock.open"
                                 )
                             }.glassButton()
                         } else if engine.filtering {
@@ -300,44 +306,191 @@ struct SettingsView: View {
                 ))
         }
     }
+    #if RELEASE_UPDATES
+        @State private var autoChecks = false
+        var updateToggle: some View {
+            Toggle(
+                tr("Автоматически проверять обновления на GitHub", "Automatically check GitHub for updates"),
+                isOn: $autoChecks
+            )
+            .onAppear { autoChecks = (NSApp.delegate as? Delegate)?.checksUpdates ?? false }
+            .onChange(of: autoChecks) { _, value in (NSApp.delegate as? Delegate)?.checksUpdates = value }
+        }
+    #endif
+    var loginToggle: some View {
+        Toggle(
+            tr("Запуск при входе", "Launch at login"),
+            isOn: Binding(
+                get: { startup },
+                set: { value in
+                    do {
+                        if value {
+                            try SMAppService.mainApp.register()
+                        } else {
+                            try SMAppService.mainApp.unregister()
+                        }
+                        startup = SMAppService.mainApp.status == .enabled
+                        if value && !startup { SMAppService.openSystemSettingsLoginItems() }
+                    } catch {
+                        if tutorial {
+                            setupError = error.localizedDescription
+                        } else {
+                            problem = error.localizedDescription
+                        }
+                    }
+                })
+        )
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            startup = SMAppService.mainApp.status == .enabled
+        }
+    }
+    @State private var step = 0
+    @State private var setupError: String?
+    @State private var trusted = AXIsProcessTrusted()
+    private var ready: Bool {
+        trusted && engine.connected && engine.filtering && engine.paused == nil && engine.config.enabled
+    }
+    func statusRow(_ name: String, _ ok: Bool) -> some View {
+        HStack {
+            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                .foregroundStyle(ok ? Color.green : Color.orange)
+            Text(name)
+            Spacer()
+            Text(ok ? tr("Готово", "Ready") : tr("Проверьте", "Check")).foregroundStyle(.secondary)
+        }
+    }
     var welcome: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(tr("Настроим первый жест", "Set up your first gesture")).font(.title.bold())
-            pick(tr("Набор", "Preset"), $preset)
-            Text(
-                tr(
-                    "Включите тест, удерживайте выбранную клавишу и проведите пальцем вдоль края. Точка покажет касание, а внизу появится распознанная команда. Выключите тест для обычной работы.",
-                    "Start the test, hold the chosen key and slide along an edge. Watch the dot and the detected command below. Turn off Test to run commands."
-                ))
             HStack {
-                Button(tr("Оставить как есть", "Keep current settings")) {
-                    trained = true
-                    tutorial = false
-                }
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 46, height: 46)
+                Text("Touchpad Pro").font(.headline)
                 Spacer()
-                Button(tr("Начать тест", "Start test")) {
-                    if preset != .standard {
-                        var new = preset.make(engine.defaults)
-                        if trained || UserDefaults.standard.data(forKey: "settings1") != nil
-                            || UserDefaults.standard.data(forKey: "profilesV1") != nil
-                        {
-                            new.modifier =
-                                Modifier.allCases.first { key in
-                                    !engine.prefs.profiles.contains { $0.modifier == key }
-                                } ?? .right_Command
-                            engine.prefs.profiles.append(new)
-                        } else {
-                            engine.prefs.profiles = [new]
+                Picker("Language", selection: $language) {
+                    Text("RU").tag("ru")
+                    Text("EN").tag("en")
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 90)
+            }
+            ProgressView(value: Double(step + 1), total: 4)
+            Text(
+                [
+                    tr("Начнём с трекпада", "Meet your trackpad"), tr("Фиксация курсора", "Pointer lock"),
+                    tr("Попробуйте жест", "Try a gesture"), tr("Последний шаг", "One last step"),
+                ][step]
+            ).font(.largeTitle.bold())
+            VStack(alignment: .leading, spacing: 14) {
+                switch step {
+                case 0:
+                    Text(
+                        tr(
+                            "Удерживайте правый ⌘ и проводите пальцем вдоль края трекпада. Каждый край можно настроить отдельно.",
+                            "Hold right ⌘ and slide along a trackpad edge. You can customize each edge."))
+                    if !trained && UserDefaults.standard.data(forKey: "profilesV1") == nil {
+                        pick(tr("Набор", "Preset"), $preset)
+                    }
+                    Text(
+                        tr(
+                            "Для первого знакомства рекомендуем стандартный набор. Выбор сохранится после завершения.",
+                            "Start with Standard. Your choice is saved when you finish.")
+                    ).foregroundStyle(.secondary)
+                case 1:
+                    statusRow(tr("Трекпад", "Trackpad"), engine.connected)
+                    statusRow(tr("Универсальный доступ", "Accessibility"), trusted)
+                    statusRow(tr("Фильтр курсора", "Pointer filter"), engine.filtering)
+                    if !engine.config.enabled || engine.paused != nil {
+                        Button(tr("Включить жесты", "Enable gestures")) {
+                            engine.config.enabled = true
+                            engine.pause(0)
                         }
+                    } else if !engine.connected || (trusted && !engine.filtering) {
+                        Button(tr("Переподключить трекпад", "Reconnect trackpad")) { engine.reconnect() }
+                    }
+                    if !trusted {
+                        Text(
+                            tr(
+                                "Разрешите Touchpad Pro управлять курсором и окнами. Включите установленную копию в списке и вернитесь сюда.",
+                                "Allow Touchpad Pro to control the pointer and windows. Enable the installed copy in the list and return here."
+                            ))
+                        Button(tr("Открыть универсальный доступ…", "Open Accessibility…")) {
+                            engine.requestPermission()
+                        }
+                    }
+                case 2:
+                    Text(
+                        tr(
+                            "Зажмите ⌘ справа от пробела и проведите одним пальцем вдоль нижней полосы. В этом упражнении команды не выполняются.",
+                            "Hold ⌘ to the right of Space and slide one finger along the bottom strip. No commands run during practice."
+                        ))
+                    GeometryReader { geo in
+                        ZStack(alignment: .bottom) {
+                            RoundedRectangle(cornerRadius: 16).fill(.primary.opacity(0.06))
+                            Rectangle().fill(look.accent.opacity(0.28)).frame(height: geo.size.height * 0.18)
+                            Image(systemName: "arrow.left.and.right").padding(.bottom, 4)
+                        }.clipShape(RoundedRectangle(cornerRadius: 16))
+                        if let p = engine.point {
+                            Circle().fill(look.accent).frame(width: 14, height: 14)
+                                .position(x: p.x * geo.size.width, y: (1 - p.y) * geo.size.height)
+                        }
+                    }.frame(width: 250, height: 144).frame(maxWidth: .infinity)
+                    Text(
+                        engine.practiceDone
+                            ? tr("Получилось! Отпустите ⌘.", "Gesture detected! Release ⌘.")
+                            : engine.pressed
+                                ? tr("Теперь проведите пальцем", "Now slide your finger")
+                                : tr("Жду правый ⌘", "Waiting for right ⌘")
+                    ).bold()
+                default:
+                    statusRow(tr("Жесты и фильтр курсора", "Gestures and pointer filter"), ready)
+                    if !ready {
+                        Text(tr("Завершите настройку в разделе «Система».", "Finish setup in System."))
+                    }
+                    loginToggle
+                    #if RELEASE_UPDATES
+                        updateToggle
+                    #endif
+                    if let setupError { Text(setupError).foregroundStyle(.red) }
+                    Text(
+                        tr(
+                            "После закрытия окна приложение останется в строке меню. Для отмены выбора нажмите Esc до отпускания ⌘.",
+                            "Closing this window leaves the app in the menu bar. Press Esc before releasing ⌘ to cancel a selection."
+                        ))
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(20).pane(look)
+            HStack {
+                if step > 0 { Button(tr("Назад", "Back")) { move(to: step - 1) } }
+                Spacer()
+                if step == 0 { Button(tr("Позже", "Later")) { tutorial = false } }
+                if step == 1 && !ready || step == 2 && !engine.practiceDone {
+                    Button(tr("Пропустить", "Skip")) { move(to: step + 1) }
+                }
+                Button(step == 3 ? tr("Готово", "Done") : tr("Далее", "Continue")) {
+                    if step < 3 {
+                        move(to: step + 1)
+                        return
+                    }
+                    if !trained && preset != .standard
+                        && UserDefaults.standard.data(forKey: "profilesV1") == nil
+                    {
+                        let new = preset.make(engine.defaults)
+                        engine.prefs.profiles = [new]
                         profileID = new.id
                     }
-                    page = .zones
-                    engine.testing = true
                     trained = true
                     tutorial = false
-                }.keyboardShortcut(.defaultAction)
+                }.keyboardShortcut(.defaultAction).disabled(
+                    step == 1 && !ready || step == 2 && (!engine.practiceDone || engine.pressed))
             }
-        }.padding(32).frame(width: 500)
+        }.padding(28).frame(width: 520).background(Aurora(look: look)).tint(look.accent)
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+                trusted = AXIsProcessTrusted()
+            }
+            .onDisappear {
+                move(to: 0)
+                setupError = nil
+            }
+    }
+    private func move(to next: Int) {
+        engine.practicing = next == 2
+        step = next
     }
     var zones: some View {
         HStack(spacing: 20) {
@@ -411,7 +564,9 @@ struct SettingsView: View {
                                         region.wrappedValue.perpendicular = .off
                                     }
                                 }
-                            if rule.wrappedValue.command.adjustable { pick(tr("Шаг", "Step"), region.precision) }
+                            if rule.wrappedValue.command.adjustable {
+                                pick(tr("Шаг", "Step"), region.precision)
+                            }
                         }
                         if rule.wrappedValue.command == .favorites { Resources(entries: region.favorites) }
                         if rule.wrappedValue.command == .running && engine.prefs.appearance.windowMode == true {
@@ -425,7 +580,8 @@ struct SettingsView: View {
                                 tr(
                                     "Для отмены проведите к центру или нажмите Esc. Без клавиши выбор подтверждается при отрыве пальца.",
                                     "Swipe inward or press Esc to cancel. Without a key, lift to confirm.")
-                            ).foregroundStyle(.primary.opacity(0.73)).fixedSize(horizontal: false, vertical: true)
+                            ).foregroundStyle(.primary.opacity(0.73)).fixedSize(
+                                horizontal: false, vertical: true)
                         }
                     }.padding(20)
                 }
@@ -472,7 +628,8 @@ struct SettingsView: View {
                     Button(tr("Создать", "Create")) {
                         var p = preset.make(engine.defaults)
                         p.modifier =
-                            Modifier.allCases.first { key in !engine.prefs.profiles.contains { $0.modifier == key }
+                            Modifier.allCases.first { key in
+                                !engine.prefs.profiles.contains { $0.modifier == key }
                             } ?? .right_Command
                         engine.prefs.profiles.append(p)
                         profileID = p.id
@@ -486,12 +643,15 @@ struct SettingsView: View {
             }
             Catalog(engine: engine, selected: $profileID)
             Section(tr("Исключения", "Exceptions")) {
-                appField(tr("Отключить в приложениях", "Disable in apps"), $engine.prefs.excluded, multiple: true)
+                appField(
+                    tr("Отключить в приложениях", "Disable in apps"), $engine.prefs.excluded, multiple: true)
                 Toggle(tr("Исключать игры", "Exclude games"), isOn: $engine.prefs.games)
-                Toggle(tr("Исключать полноэкранный режим", "Exclude full screen"), isOn: $engine.prefs.fullscreen)
+                Toggle(
+                    tr("Исключать полноэкранный режим", "Exclude full screen"), isOn: $engine.prefs.fullscreen)
             }
             Section(tr("Переключатель приложений", "App switcher")) {
-                Toggle(tr("Только видимый рабочий стол", "Current Space only"), isOn: $engine.prefs.currentSpace)
+                Toggle(
+                    tr("Только видимый рабочий стол", "Current Space only"), isOn: $engine.prefs.currentSpace)
                 Toggle(tr("Скрывать свёрнутые", "Hide minimized"), isOn: $engine.prefs.skipMinimized)
                 appField(tr("Скрывать", "Hide"), $engine.prefs.hidden, multiple: true)
                 appField(tr("Закрепить", "Pin"), $engine.prefs.pinned, multiple: true)
@@ -530,7 +690,8 @@ struct SettingsView: View {
                 Picker(
                     tr("Характер отклика", "Pattern"),
                     selection: Binding(
-                        get: { engine.prefs.appearance.pulse ?? 0 }, set: { engine.prefs.appearance.pulse = $0 })
+                        get: { engine.prefs.appearance.pulse ?? 0 }, set: { engine.prefs.appearance.pulse = $0 }
+                    )
                 ) {
                     Text(tr("Привязка", "Alignment")).tag(0)
                     Text(tr("Лёгкий", "Generic")).tag(1)
@@ -570,7 +731,8 @@ struct SettingsView: View {
                 Toggle(
                     tr("Выбор окна поперёк края", "Select window on second axis"),
                     isOn: Binding(
-                        get: { look.windowMode.wrappedValue == true }, set: { look.windowMode.wrappedValue = $0 }))
+                        get: { look.windowMode.wrappedValue == true },
+                        set: { look.windowMode.wrappedValue = $0 }))
                 Toggle(
                     tr("Миниатюры окон", "Window previews"),
                     isOn: Binding(
@@ -612,26 +774,19 @@ struct SettingsView: View {
                     Text("Русский").tag("ru")
                     Text("English").tag("en")
                 }
-                Toggle(
-                    tr("Запуск при входе", "Launch at login"),
-                    isOn: Binding(
-                        get: { startup },
-                        set: { value in
-                            do {
-                                if value {
-                                    try SMAppService.mainApp.register()
-                                } else {
-                                    try SMAppService.mainApp.unregister()
-                                }
-                                startup = SMAppService.mainApp.status == .enabled
-                                if value && !startup { SMAppService.openSystemSettingsLoginItems() }
-                            } catch { problem = error.localizedDescription }
-                        }))
+                loginToggle
+                #if RELEASE_UPDATES
+                    updateToggle
+                    Button(tr("Проверить обновления…", "Check for Updates…")) {
+                        (NSApp.delegate as? Delegate)?.checkUpdates()
+                    }
+                #endif
                 HStack {
                     Button(tr("Обучение", "Tutorial")) { tutorial = true }
                     Spacer()
                     Text(tr("Пауза", "Pause"))
-                    ForEach([5, 15, 30], id: \.self) { n in Button("\(n) " + tr("мин", "min")) { engine.pause(n) }
+                    ForEach([5, 15, 30], id: \.self) { n in
+                        Button("\(n) " + tr("мин", "min")) { engine.pause(n) }
                     }
                 }
             }

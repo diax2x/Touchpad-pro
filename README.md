@@ -10,10 +10,10 @@ Switch apps, dim the display and adjust volume without moving your hand off the 
 
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-24292f?logo=apple)
 ![Apple Silicon](https://img.shields.io/badge/Apple-Silicon-087cff)
-![Preview](https://img.shields.io/badge/0.9.10-Preview-805ad5)
+![1.0.0-beta.1](https://img.shields.io/badge/main-1.0.0--beta.1-805ad5)
 [![MIT](https://img.shields.io/badge/License-MIT-168563)](LICENSE)
 
-**[Download for Mac · DMG](https://github.com/diax2x/Touchpad-pro/releases/download/v0.9.10/Touchpad-Pro-0.9.10-arm64.dmg)** · [Release notes](https://github.com/diax2x/Touchpad-pro/releases/tag/v0.9.10) · [Report a bug](https://github.com/diax2x/Touchpad-pro/issues/new)
+**[Download 0.9.10 · Preview DMG](https://github.com/diax2x/Touchpad-pro/releases/download/v0.9.10/Touchpad-Pro-0.9.10-arm64.dmg)** · [Release notes](https://github.com/diax2x/Touchpad-pro/releases/tag/v0.9.10) · [Report a bug](https://github.com/diax2x/Touchpad-pro/issues/new)
 
 <img src="Resources/Light.png" width="940" alt="Zones editor showing four trackpad edges and the Favorites list">
 
@@ -28,10 +28,18 @@ Requires an **Apple silicon Mac** and **macOS 15 or later**. The built-in trackp
 > [!IMPORTANT]
 > This preview is ad hoc signed and has not been notarized by Apple. macOS may block it. If you prefer to inspect the code first, [build locally](#build). Do not disable system security protections.
 
-1. Download the DMG above, open it and drag **Touchpad Pro** into **Applications**.
-2. Launch the installed copy. If the interface is in Russian, choose **Система → Language → English**.
-3. In **System Settings → Privacy & Security → Accessibility**, enable the installed copy. Check **System → Pointer filter** in Touchpad Pro. This permission enables reliable pointer filtering, keyboard shortcuts and window control.
-4. Choose the standard preset. Turn on **Test** to see detected gestures without running actions. Turn it off when ready. Closing the settings window leaves the app in the menu bar.
+### Downloadable DMG · 0.9.10
+
+1. Open the disk image, drag **Touchpad Pro** into **Applications** and launch the installed copy.
+2. Choose the standard preset. To switch from Russian, select **Система → Language → English**.
+3. Enable Touchpad Pro in **System Settings → Privacy & Security → Accessibility**. Check **System → Pointer filter** in the app.
+4. Turn on **Test** to preview gestures without running commands. Turn it off when ready. Closing the window leaves the app in the menu bar.
+
+### From source · 1.0.0-beta.1
+
+[Build the main branch](#build) for guided setup. Choose a language and preset, enable Accessibility and check the trackpad and pointer filter indicators. Hold right ⌘, slide along the highlighted strip and release the key after confirmation. Practice runs no commands. Launch at login is optional. Repeat setup in **System → Tutorial**.
+
+> Upgrading from 0.9.10? Export your settings in **System**, disable the old login item and quit the app first. The beta has a new bundle ID. Import your JSON, review mappings in Test mode and grant permissions to the installed copy again.
 
 ## First gesture
 
@@ -94,16 +102,24 @@ Use **System** to export or import JSON. Exports can contain personal paths, URL
 
 ## Build
 
-Install Apple Command Line Tools. Quit any running copy before rebuilding.
+Install Xcode 26 or Command Line Tools with the macOS 26 SDK or newer. Quit any running copy before rebuilding.
 
 ```bash
 git clone https://github.com/diax2x/Touchpad-pro.git
 cd Touchpad-pro
 ./build.sh
-open "Touchpad Pro.app"
 ```
 
-Run `./build.sh --dmg` to build and package the app. The standard build requires no third-party packages. For diagnostics, run `"Touchpad Pro.app/Contents/MacOS/TouchpadPro" --check`. The app may have different permissions when launched from Terminal.
+Move `Touchpad Pro.app` to Applications and open it there. The standard build needs no third-party libraries. For diagnostics, run `"Touchpad Pro.app/Contents/MacOS/TouchpadPro" --check` from the build directory before moving it. Terminal permissions can differ from the installed app’s permissions.
+
+<details>
+<summary>DMG packaging and updates</summary>
+
+- `./build.sh --dmg` creates a disk image. The Finder layout uses `ds_store` and `mac_alias`, installed via Python 3 and pip under `.build`.
+- `UPDATES=1 ./build.sh --dmg` includes Sparkle. Scheduled GitHub checks are opt-in under System. Installation requires confirmation. Checks may fail until a stable release includes `appcast.xml`.
+- For distribution, increment both version fields in Info.plist. Set `DEVELOPER_ID` to your Developer ID Application identity, `NOTARY_PROFILE` to a saved notarytool profile and `SPARKLE_ACCOUNT` to the Sparkle key’s Keychain account. Run `UPDATES=1 APPCAST=1 ./build.sh --dmg`. Upload the DMG and `.build/appcast.xml` together to a stable release tagged `v<version>`. Forks should replace `APPCAST_URL`, `SPARKLE_PUBLIC_KEY` and the download prefix in build.sh.
+
+</details>
 
 ### Share a profile
 

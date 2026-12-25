@@ -327,12 +327,32 @@ final class Engine: ObservableObject {
             pointerTimer = timer
         }
     }
+    // A separate input path keeps the walkthrough independent of user bindings.
+    var practicing = false {
+        didSet {
+            cancelAll()
+            practiceStart = nil
+            practiceDone = false
+        }
+    }
+    private var practiceStart: Double?
+    @Published var practiceDone = false
+
     private func syncKeys(_ source: String? = nil, observed: Int32? = nil) {
         guard !recording, !calibrating, paused == nil, !excluded, !stopped, connected else { return }
         let previouslyPressed = pressed
         defer { if previouslyPressed != pressed && timer != nil { schedulePolling() } }
         let flags = observed ?? activationFlags()
         let escape = CGEventSource.keyState(.combinedSessionState, key: 53)
+        if practicing {
+            let down = flags == Modifier.right_Command.bit && !escape
+            if !down { practiceStart = nil }
+            if pressed != down {
+                pressed = down
+                armPointer(down ? Modifier.right_Command.bit : 0)
+            }
+            return
+        }
         let forceBound = motion?.candidates.first.map { profile?[$0][.force].command != Command.off } ?? false
         let click = NSEvent.pressedMouseButtons != 0
         let interruptedNow = interrupted()
@@ -432,6 +452,23 @@ final class Engine: ObservableObject {
         guard connected, !stopped, paused == nil, !recording, !excluded,
             prefs.onlyDevice.isEmpty || prefs.onlyDevice == source
         else { return }
+        if practicing {
+            syncKeys()
+            guard count == 1 else {
+                point = nil
+                practiceStart = nil
+                return
+            }
+            point = p
+            guard pressed, p.y <= 0.18 else {
+                practiceStart = nil
+                return
+            }
+            if let start = practiceStart {
+                if abs(p.x - start) >= 0.18 && !practiceDone { practiceDone = true }
+            } else { practiceStart = p.x }
+            return
+        }
         if source != device {
             guard contact == nil && choices.isEmpty && count > 0 else { return }
             device = source

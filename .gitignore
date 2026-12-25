@@ -6,3 +6,9 @@
 *.p12
 *.pem
 .env
+.env.*
+*.key
+*.p8
+*.mobileprovision
+*.provisionprofile
+Touchpad Pro.json
