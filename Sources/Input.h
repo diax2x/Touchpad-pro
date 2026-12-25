@@ -11,6 +11,7 @@ bool connectTap(void);
 void disconnectTap(void);
 void releasePointer(void);
 bool interrupted(void);
+uint64_t escapeSerial(void);
 typedef void (*ModifierListener)(int flags);
 void onModifiers(ModifierListener listener);
 uint64_t processEnergy(void);

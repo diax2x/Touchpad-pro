@@ -37,7 +37,7 @@ Requires an **Apple silicon Mac** and **macOS 15 or later**. The built-in trackp
 
 ### From source · 1.0.0-beta.1
 
-[Build the main branch](#build) for guided setup. Choose a language and preset, enable Accessibility and check the trackpad and pointer filter indicators. Hold right ⌘, slide along the highlighted strip and release the key after confirmation. Practice runs no commands. Launch at login is optional. Repeat setup in **System → Tutorial**.
+[Build from source](#build) for a three-step guide in Zones. Pick an activation key, click an area on the trackpad diagram and assign a gesture and action. Changes save immediately. **Skip** closes the guide. Click **?** for help on any page or restart via **System → Tutorial**. Use **System → Practice** to check Accessibility and try right ⌘ without running commands. To bind a panel, choose **Panels → Set up gesture → Action → Radial**, then select your list.
 
 > Upgrading from 0.9.10? Export your settings in **System**, disable the old login item and quit the app first. The beta has a new bundle ID. Import your JSON, review mappings in Test mode and grant permissions to the installed copy again.
 
@@ -99,6 +99,8 @@ Choose the right edge, set **Volume** as the slide action and **Seek** as the cr
 The default build sends no telemetry. The input filter checks modifiers, movement and key or button events without saving typed text. Shortcut recording runs in the settings window. Window previews stay in memory.
 
 Use **System** to export or import JSON. Exports can contain personal paths, URLs, device IDs and executable actions. Review trusted files before turning off Test. Optional iCloud Drive sync saves local changes and asks before applying remote changes. It does not merge conflicting edits. Links, Shortcuts and optional update builds can use the network.
+
+In the 1.0 beta, importing a profile keeps **Test** on across restarts. Review commands before turning it off. Automatic iCloud saves pause during this review. A changed cloud file requires fresh confirmation. Import regular JSON files up to 4 MB for settings or under 128 KB for the template library. With the pointer filter active, Esc also stops pending sequence steps.
 
 ## Build
 

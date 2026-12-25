@@ -115,6 +115,9 @@ static CFMachPortRef tap;
 static CFRunLoopSourceRef source;
 // Engine and the tap run on the main run loop.
 static bool blocked, cancel;
+// Main run loop only. A brief press may end before Swift next polls the key state.
+static uint64_t escapes;
+uint64_t escapeSerial(void) { return escapes; }
 static bool rightCommand(CGEventFlags flags) {
     if (!(flags & kCGEventFlagMaskCommand))
         return false;
@@ -162,6 +165,8 @@ static CGEventRef filter(CGEventTapProxy proxy, CGEventType type, CGEventRef eve
     }
     if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) == 0x54505052)
         return event;
+    if (type == kCGEventKeyDown && CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode) == 53)
+        ++escapes;
     if (type == kCGEventFlagsChanged && changed)
         changed(keys(CGEventGetFlags(event)));
     if (!armed || !(keys(CGEventGetFlags(event)) & armed))
@@ -190,6 +195,12 @@ bool connectTap(void) {
     if (!tap)
         return false;
     source = CFMachPortCreateRunLoopSource(NULL, tap, 0);
+    if (!source) {
+        CFMachPortInvalidate(tap);
+        CFRelease(tap);
+        tap = NULL;
+        return false;
+    }
     CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
     CGEventTapEnable(tap, true);
     return CGEventTapIsEnabled(tap);

@@ -387,10 +387,7 @@ struct Catalog: View {
     @State private var failure = false
     func load(_ file: URL) {
         do {
-            guard (try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) < 128000 else {
-                throw CocoaError(.fileReadTooLarge)
-            }
-            let recipes = try JSONDecoder().decode([Recipe].self, from: Data(contentsOf: file))
+            let recipes = try JSONDecoder().decode([Recipe].self, from: settingsData(at: file, limit: 127_999))
             guard !recipes.isEmpty, recipes.allSatisfy({ $0.make() != nil }) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
@@ -413,6 +410,7 @@ struct Catalog: View {
                     LabeledContent(Trigger.double_Tap.title, value: proposed[.bottom][.double_Tap].command.title)
                 }
                 Button(tr("Добавить отдельным профилем", "Add as separate profile")) { confirm = true }
+                    .disabled(engine.prefs.profiles.count >= Preferences.maxProfiles)
                     .alert(
                         tr("Добавить профиль в режиме теста?", "Add profile in test mode?"), isPresented: $confirm
                     ) {
@@ -424,7 +422,7 @@ struct Catalog: View {
                             } else {
                                 copy.enabled = false
                             }
-                            engine.testing = true
+                            engine.beginProfileReview()
                             engine.prefs.profiles.append(copy)
                             selected = copy.id
                         }

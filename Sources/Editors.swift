@@ -74,7 +74,8 @@ struct Recorder: View {
                     ] where flags.contains(flag) { label += text }
                     let name = event.charactersIgnoringModifiers?.uppercased() ?? ""
                     label +=
-                        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "#\(event.keyCode)" : name
+                        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? "#\(event.keyCode)" : name
                     key = KeyCombo(code: event.keyCode, flags: UInt64(flags.rawValue), label: label)
                 }
                 stop()
@@ -99,13 +100,15 @@ struct Resources: View {
                 Button(tr("Быстрая команда", "Shortcut")) { add("shortcuts://run-shortcut?name=") }
             }
             ForEach($entries) { $entry in
-                let pos = entries.firstIndex { $0.id == entry.id } ?? 0
+                let id = entry.id
+                let pos = entries.firstIndex { $0.id == id } ?? 0
                 HStack {
                     if let item = Item(entry) {
                         Image(nsImage: item.icon).resizable().frame(width: 24, height: 24)
                     }
-                    Button(Item(entry)?.name ?? (entry.path.hasPrefix("panel:") ? "↳ " + entry.name : entry.path))
-                    { editing = editing == entry.id ? nil : entry.id }
+                    Button(
+                        Item(entry)?.name ?? (entry.path.hasPrefix("panel:") ? "↳ " + entry.name : entry.path)
+                    ) { editing = editing == entry.id ? nil : entry.id }
                     .buttonStyle(.plain).lineLimit(1)
                     Spacer()
                     Button {
@@ -114,17 +117,23 @@ struct Resources: View {
                         Image(systemName: "pencil")
                     }
                     Button {
-                        entries.swapAt(pos, pos - 1)
+                        guard let current = entries.firstIndex(where: { $0.id == id }),
+                            entries.indices.contains(current - 1)
+                        else { return }
+                        entries.swapAt(current, current - 1)
                     } label: {
                         Image(systemName: "chevron.up")
                     }.disabled(pos == 0)
                     Button {
-                        entries.swapAt(pos, pos + 1)
+                        guard let current = entries.firstIndex(where: { $0.id == id }),
+                            entries.indices.contains(current + 1)
+                        else { return }
+                        entries.swapAt(current, current + 1)
                     } label: {
                         Image(systemName: "chevron.down")
                     }.disabled(pos + 1 >= entries.count)
                     Button {
-                        entries.removeAll { $0.id == entry.id }
+                        entries.removeAll { $0.id == id }
                     } label: {
                         Image(systemName: "minus.circle")
                     }
@@ -179,8 +188,25 @@ struct RuleEditor: View {
                         Text($0.name).tag($0.id.uuidString)
                     }
                 }
-                Text(tr("Создайте список в разделе «Панели».", "Create a list in Panels.")).font(.caption)
-                    .foregroundStyle(.secondary)
+                if rule.command == .sequence ? engine.prefs.macros.isEmpty : engine.prefs.panels.isEmpty {
+                    Text(
+                        rule.command == .sequence
+                            ? tr(
+                                "Создайте последовательность в разделе «Панели».",
+                                "Create a sequence in Panels.")
+                            : tr(
+                                "Создайте панель и добавьте в неё приложения в разделе «Панели».",
+                                "Create a panel and add apps in Panels.")
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
+                } else if rule.target.isEmpty {
+                    Text(
+                        tr(
+                            "Выберите список выше, чтобы привязать его к жесту.",
+                            "Select a list above to bind it to this gesture.")
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
+                }
             case .player_Volume:
                 Picker(tr("Плеер", "Player"), selection: $rule.target) {
                     Text(tr("Запущенный", "Running")).tag("")
@@ -213,13 +239,14 @@ struct GroupEditor: View {
                                         set: { if group.steps.indices.contains(i) { group.steps[i] = $0 } }),
                                     step: true)
                                 Button {
-                                    group.steps.remove(at: i)
+                                    if group.steps.indices.contains(i) { group.steps.remove(at: i) }
                                 } label: {
                                     Image(systemName: "minus.circle")
                                 }
                             }
                         }
                         Button(tr("Добавить шаг", "Add step")) { group.steps.append(Rule(command: .open)) }
+                            .disabled(group.steps.count >= Preferences.maxSteps)
                     } else {
                         Menu(tr("Вложенное круговое меню", "Add radial submenu")) {
                             ForEach(groups.filter { $0.id != group.id }) { child in

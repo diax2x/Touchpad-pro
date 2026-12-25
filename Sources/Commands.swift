@@ -5,6 +5,8 @@ func identifiers(_ text: String) -> [String] {
     text.split { $0.isWhitespace || $0 == "," }.map(String.init)
 }
 func attribute<T>(_ object: AXUIElement, _ key: String) -> T? {
+    // A stalled foreground app must not monopolize the input run loop.
+    AXUIElementSetMessagingTimeout(object, 0.25)
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(object, key as CFString, &value) == .success else { return nil }
     return value as? T

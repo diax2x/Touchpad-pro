@@ -141,6 +141,46 @@ struct Pad: View {
     }
 }
 
+private enum TourStep: Int, CaseIterable {
+    case key, area, action
+    var title: String {
+        switch self {
+        case .key: return tr("Выберите клавишу", "Choose a key")
+        case .area: return tr("Выберите зону", "Pick an area")
+        case .action: return tr("Назначьте действие", "Assign an action")
+        }
+    }
+    var hint: String {
+        switch self {
+        case .key:
+            return tr(
+                "В «Активации» выберите клавишу для всего профиля. Правый ⌘ находится справа от пробела.",
+                "Activation sets the key for this profile. Right ⌘ is next to the space bar.")
+        case .area:
+            return tr(
+                "Нажмите на край, угол или центр схемы. Для избранного попробуйте нижний край.",
+                "Click an edge, corner or the center. Try the bottom edge for favorites.")
+        case .action:
+            return tr(
+                "Выберите жест и действие. Настройки сохраняются сразу. После «Готово» нажмите «Тест» для проверки.",
+                "Choose a gesture and action. Changes save instantly. After Done, use Test to preview gestures."
+            )
+        }
+    }
+}
+
+extension View {
+    fileprivate func spotlight(_ active: Bool, _ color: Color, radius: CGFloat = 14) -> some View {
+        overlay {
+            if active {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(color, lineWidth: 2.5).padding(radius == 8 ? -3 : 1)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var engine: Engine
     @AppStorage("language") var language = "ru"
@@ -151,6 +191,7 @@ struct SettingsView: View {
     @State private var profileID: UUID?
     @State private var startup = SMAppService.mainApp.status == .enabled
     @State private var problem: String?
+    @State private var tour: TourStep?
     @State private var tutorial = false
     @State private var preset = Preset.standard
     @State private var incoming: Preferences?
@@ -196,7 +237,11 @@ struct SettingsView: View {
             HStack(spacing: 18) {
                 NavigationRail(page: $page, engine: engine, compact: geometry.size.width < 1080)
                 VStack(spacing: 12) {
-                    SettingsTopBar(page: page, engine: engine)
+                    if let tour, page == .zones {
+                        tourBar(tour)
+                    } else {
+                        SettingsTopBar(page: page, startTour: startTour, engine: engine)
+                    }
                     Group {
                         switch page {
                         case .zones: zones
@@ -204,6 +249,27 @@ struct SettingsView: View {
                         case .profiles: profilePage
                         case .panels:
                             Form {
+                                Section {
+                                    HStack {
+                                        Text(
+                                            engine.prefs.panels.isEmpty
+                                                ? tr(
+                                                    "Нажмите «Создать панель», раскройте её и добавьте приложения.",
+                                                    "Click Create panel, expand it and add apps.")
+                                                : tr(
+                                                    "Откройте настройки центра трекпада и выберите «Круговое меню».",
+                                                    "Open the center zone settings and choose Radial.")
+                                        )
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        Spacer()
+                                        Button(tr("К настройке жеста", "Set up gesture")) {
+                                            page = .zones
+                                            selected = .center
+                                            trigger = .slide
+                                            tour = .action
+                                        }.disabled(engine.prefs.panels.isEmpty)
+                                    }
+                                }
                                 GroupEditor(engine: engine, groups: $engine.prefs.panels, macros: false)
                                 GroupEditor(engine: engine, groups: $engine.prefs.macros, macros: true)
                             }
@@ -254,7 +320,10 @@ struct SettingsView: View {
                             engine.reconnect()
                         } label: {
                             Image(systemName: "arrow.clockwise")
-                        }.glassButton().help(tr("Переподключить", "Reconnect"))
+                        }.glassButton().help(
+                            tr(
+                                "Переподключить трекпад, если жесты не распознаются",
+                                "Reconnect the trackpad if gestures stop responding"))
                     }.padding(.horizontal, 14).frame(height: 42).foregroundStyle(.primary.opacity(0.82))
                 }
             }.padding(.horizontal, 16).padding(.bottom, 16).padding(.top, 8)
@@ -269,11 +338,10 @@ struct SettingsView: View {
             if let next = event.object as? Page { page = next }
         }
         .onAppear {
-            if !trained && UserDefaults.standard.data(forKey: "settings1") == nil
-                && !CommandLine.arguments.contains("--check")
-            {
-                tutorial = true
-            }
+            if !trained && !CommandLine.arguments.contains("--check") { startTour() }
+        }
+        .onChange(of: page) { _, next in
+            if next != .zones && tour != nil { finishTour() }
         }
         .onChange(of: language) { _, _ in
             engine.report = ""
@@ -287,24 +355,66 @@ struct SettingsView: View {
         }
         .alert(
             tr("Заменить профили и настройки?", "Replace profiles and preferences?"),
-            isPresented: Binding(get: { incoming != nil }, set: { if !$0 { incoming = nil } })
-        ) {
+            isPresented: Binding(get: { incoming != nil }, set: { if !$0 { incoming = nil } }),
+            presenting: incoming
+        ) { candidate in
             Button(tr("Импортировать", "Import")) {
-                if let incoming {
-                    engine.testing = true
-                    engine.prefs = incoming
-                    profileID = nil
-                }
+                engine.beginProfileReview()
+                engine.prefs = candidate
+                profileID = nil
                 incoming = nil
             }
             Button(tr("Отмена", "Cancel"), role: .cancel) { incoming = nil }
-        } message: {
+        } message: { _ in
             Text(
                 tr(
                     "Импортируйте только доверенные файлы. Настройки могут открывать файлы и запускать команды. Сначала включится тестовый режим.",
                     "Use trusted files only. Settings may open files and trigger commands. Test mode will be enabled."
                 ))
         }
+    }
+    private func startTour() {
+        page = .zones
+        tour = .key
+    }
+    private func finishTour() {
+        trained = true
+        tour = nil
+    }
+    private func tourBar(_ current: TourStep) -> some View {
+        HStack(spacing: 12) {
+            Text("\(current.rawValue + 1)/\(TourStep.allCases.count)")
+                .font(.subheadline.monospacedDigit().bold()).foregroundStyle(look.accent)
+                .frame(width: 42, height: 42).background(look.accent.opacity(0.12), in: Circle())
+            VStack(alignment: .leading, spacing: 3) {
+                Text(current.title).font(.headline)
+                Text(
+                    current == .action && selected == .center && trigger == .slide
+                        ? tr(
+                            "Для панели выберите «Круговое меню», затем свой «Список». Отмена выбора — Esc.",
+                            "For a panel, choose Radial, then select your List. Press Esc to cancel.")
+                        : current.hint
+                ).font(.callout).fixedSize(horizontal: false, vertical: true)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if let previous = TourStep(rawValue: current.rawValue - 1) {
+                Button {
+                    tour = previous
+                } label: {
+                    Image(systemName: "chevron.left")
+                }
+                .help(tr("Назад", "Back")).accessibilityLabel(tr("Назад", "Back"))
+            } else {
+                Picker("Language", selection: $language) {
+                    Text("RU").tag("ru")
+                    Text("EN").tag("en")
+                }.labelsHidden().frame(width: 68)
+            }
+            Button(tr("Пропустить", "Skip"), action: finishTour).buttonStyle(.plain)
+                .help(tr("Закрыть обучение и сохранить настройки", "Close the tutorial and keep your settings"))
+            Button(current == .action ? tr("Готово", "Done") : tr("Далее", "Next")) {
+                if let next = TourStep(rawValue: current.rawValue + 1) { tour = next } else { finishTour() }
+            }.buttonStyle(.borderedProminent).tint(look.accent)
+        }.padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 62).pane(look)
     }
     #if RELEASE_UPDATES
         @State private var autoChecks = false
@@ -384,14 +494,17 @@ struct SettingsView: View {
                         tr(
                             "Удерживайте правый ⌘ и проводите пальцем вдоль края трекпада. Каждый край можно настроить отдельно.",
                             "Hold right ⌘ and slide along a trackpad edge. You can customize each edge."))
-                    if !trained && UserDefaults.standard.data(forKey: "profilesV1") == nil {
+                    if UserDefaults.standard.data(forKey: "profilesV1") == nil {
                         pick(tr("Набор", "Preset"), $preset)
+                        Text(tr("Набор сохранится после завершения.", "Your preset is saved when you finish."))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(
+                            tr(
+                                "Упражнение с правым ⌘ не изменит ваши жесты.",
+                                "Practicing with right ⌘ keeps your bindings intact.")
+                        ).foregroundStyle(.secondary)
                     }
-                    Text(
-                        tr(
-                            "Для первого знакомства рекомендуем стандартный набор. Выбор сохранится после завершения.",
-                            "Start with Standard. Your choice is saved when you finish.")
-                    ).foregroundStyle(.secondary)
                 case 1:
                     statusRow(tr("Трекпад", "Trackpad"), engine.connected)
                     statusRow(tr("Универсальный доступ", "Accessibility"), trusted)
@@ -458,16 +571,16 @@ struct SettingsView: View {
             HStack {
                 if step > 0 { Button(tr("Назад", "Back")) { move(to: step - 1) } }
                 Spacer()
-                if step == 0 { Button(tr("Позже", "Later")) { tutorial = false } }
+                Button(tr("Пропустить обучение", "Skip tutorial")) { tutorial = false }
                 if step == 1 && !ready || step == 2 && !engine.practiceDone {
-                    Button(tr("Пропустить", "Skip")) { move(to: step + 1) }
+                    Button(tr("Без этого шага", "Skip step")) { move(to: step + 1) }
                 }
                 Button(step == 3 ? tr("Готово", "Done") : tr("Далее", "Continue")) {
                     if step < 3 {
                         move(to: step + 1)
                         return
                     }
-                    if !trained && preset != .standard
+                    if preset != .standard
                         && UserDefaults.standard.data(forKey: "profilesV1") == nil
                     {
                         let new = preset.make(engine.defaults)
@@ -508,11 +621,16 @@ struct SettingsView: View {
                         Text(tr("Активация", "Activation"))
                         Spacer()
                         pick("", profile.modifier).labelsHidden()
-                    }
+                            .help(
+                                tr(
+                                    "Удерживайте эту клавишу во время жеста. Настройка действует на весь профиль.",
+                                    "Hold this key while gesturing. Applies to this profile."))
+                    }.padding(.horizontal, 4).spotlight(tour == .key, look.accent, radius: 8)
                 }.padding(18).pane(look)
                 Spacer(minLength: 0)
-                Pad(engine: engine, profile: profile.wrappedValue, selected: $selected).frame(
-                    maxWidth: 600, maxHeight: 385)
+                Pad(engine: engine, profile: profile.wrappedValue, selected: $selected)
+                    .spotlight(tour == .area, look.accent, radius: look.glass.curvature + 4)
+                    .frame(maxWidth: 600, maxHeight: 385)
                 Text(tr("Выберите край, угол или центр трекпада", "Select an edge, corner or the center")).font(
                     .callout
                 ).foregroundStyle(.primary.opacity(0.78))
@@ -541,6 +659,10 @@ struct SettingsView: View {
                                     )
                             }
                         }.onChange(of: selected) { _, _ in trigger = .slide }
+                            .help(
+                                tr(
+                                    "Одной зоне можно назначить разные действия для касания, удержания и скольжения.",
+                                    "Assign separate actions to tap, hold and slide in the same area."))
                         if selected == .center && region.wrappedValue[.slide].command != .off
                             && region.wrappedValue[.outward].command != .off
                         {
@@ -595,6 +717,7 @@ struct SettingsView: View {
                         .vertical, 14)
                 }
             }.frame(width: 378).clipShape(RoundedRectangle(cornerRadius: look.glass.curvature)).pane(look)
+                .spotlight(tour == .action, look.accent, radius: look.glass.curvature)
         }
     }
     func devicePicker(_ label: String, _ binding: Binding<String>) -> some View {
@@ -633,7 +756,7 @@ struct SettingsView: View {
                             } ?? .right_Command
                         engine.prefs.profiles.append(p)
                         profileID = p.id
-                    }
+                    }.disabled(engine.prefs.profiles.count >= Preferences.maxProfiles)
                     Button(tr("Удалить", "Delete"), role: .destructive) {
                         let id = profile.wrappedValue.id
                         profileID = nil
@@ -782,7 +905,15 @@ struct SettingsView: View {
                     }
                 #endif
                 HStack {
-                    Button(tr("Обучение", "Tutorial")) { tutorial = true }
+                    Button(tr("Обучение", "Tutorial"), action: startTour)
+                    Button(tr("Практика", "Practice")) {
+                        preset = .standard
+                        tutorial = true
+                    }
+                    .help(
+                        tr(
+                            "Проверить доступ и попробовать жест с правым ⌘",
+                            "Check permissions and try a gesture with right ⌘"))
                     Spacer()
                     Text(tr("Пауза", "Pause"))
                     ForEach([5, 15, 30], id: \.self) { n in
@@ -868,10 +999,7 @@ struct SettingsView: View {
             if cloud { panel.directoryURL = try cloudDirectory() }
             panel.allowedContentTypes = [.json]
             guard panel.runModal() == .OK, let url = panel.url else { return }
-            guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= 4_000_000 else {
-                throw CocoaError(.fileReadTooLarge)
-            }
-            incoming = try Preferences.checked(Data(contentsOf: url))
+            incoming = try Preferences.checked(settingsData(at: url))
         } catch { problem = error.localizedDescription }
     }
 }
@@ -883,6 +1011,11 @@ struct SyncControl: View {
         Toggle(
             tr("Автосохранение в iCloud Drive", "Auto-sync via iCloud Drive"),
             isOn: Binding(get: { sync.enabled }, set: { sync.configure($0, engine: engine) }))
+        if sync.enabled && engine.reviewingImport {
+            Text(tr("Автосохранение в iCloud приостановлено до завершения проверки. Проверьте действия и выключите «Тест».",
+                    "iCloud auto-save is paused during review. Check bindings and turn off Test to resume."))
+                .foregroundStyle(.secondary)
+        }
         if sync.incoming != nil {
             Text(
                 tr(

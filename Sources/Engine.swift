@@ -11,7 +11,9 @@ private func sample(_ count: Int32, _ id: Int32, _ x: Double, _ y: Double, _ dev
 final class Engine: ObservableObject {
     @Published var config: Settings {
         didSet {
-            UserDefaults.standard.set(try? JSONEncoder().encode(config), forKey: "settings1")
+            if let data = try? JSONEncoder().encode(config) {
+                UserDefaults.standard.set(data, forKey: "settings1")
+            }
             if oldValue.enabled != config.enabled { reconnect() }
         }
     }
@@ -22,7 +24,9 @@ final class Engine: ObservableObject {
     let sync = SettingsSync()
     @Published var prefs: Preferences {
         didSet {
-            UserDefaults.standard.set(try? JSONEncoder().encode(prefs), forKey: "profilesV1")
+            if let data = try? JSONEncoder().encode(prefs) {
+                UserDefaults.standard.set(data, forKey: "profilesV1")
+            }
             sync.changed(self)
             hud.look = prefs.appearance
             cancelAll()
@@ -30,8 +34,19 @@ final class Engine: ObservableObject {
     }
     @Published var devices = [String]()
     @Published var device = ""
-    @Published var testing = false {
+    // Persist only the review required by imports. A manual preview is temporary.
+    private static let reviewKey = "pendingProfileReview"
+    var reviewingImport: Bool { UserDefaults.standard.bool(forKey: Self.reviewKey) }
+    func beginProfileReview() {
+        UserDefaults.standard.set(true, forKey: Self.reviewKey)
+        testing = true
+    }
+    @Published var testing = UserDefaults.standard.bool(forKey: Engine.reviewKey) {
         didSet {
+            if !testing && reviewingImport {
+                UserDefaults.standard.removeObject(forKey: Self.reviewKey)
+                sync.resumeAfterReview(self)
+            }
             report = ""
             cancelAll()
         }
@@ -93,6 +108,7 @@ final class Engine: ObservableObject {
     private var pending: DispatchWorkItem?
     private var previousTap: (UUID, Place, Double, String)?
     private var generation = 0
+    private var lastEscape = escapeSerial()
     private var lastDeviceCheck = 0.0
     private var radial = false
     private var radialReady = false
@@ -216,7 +232,10 @@ final class Engine: ObservableObject {
             filtering = false
         }
         if filtering != previous {
-            if filtering && pressed && !blocked && !testing, let key = profile?.modifier { armPointer(key.bit) }
+            if filtering && pressed && !blocked {
+                if practicing { armPointer(Modifier.right_Command.bit) }
+                else if !testing, let key = profile?.modifier { armPointer(key.bit) }
+            }
             schedulePolling()
         }
     }
@@ -267,9 +286,6 @@ final class Engine: ObservableObject {
             context()
         }
         syncKeys()
-        if contact != nil && now - lastFrame > 0.65 {
-            if profile?.modifier == Modifier.none { cancelGesture() } else { lift() }
-        }
     }
     func context() {
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
@@ -287,6 +303,8 @@ final class Engine: ObservableObject {
         if id != appID || skip != excluded {
             appID = id
             excluded = skip
+            // A sequence may open another app, but it must never resume after an exclusion.
+            if skip { generation += 1 }
             cancelGesture()
             pending?.cancel()
             previousTap = nil
@@ -343,7 +361,10 @@ final class Engine: ObservableObject {
         let previouslyPressed = pressed
         defer { if previouslyPressed != pressed && timer != nil { schedulePolling() } }
         let flags = observed ?? activationFlags()
-        let escape = CGEventSource.keyState(.combinedSessionState, key: 53)
+        let serial = escapeSerial()
+        let escape = (serial != lastEscape && (pressed || contact != nil || previousTap != nil))
+            || CGEventSource.keyState(.combinedSessionState, key: 53)
+        lastEscape = serial
         if practicing {
             let down = flags == Modifier.right_Command.bit && !escape
             if !down { practiceStart = nil }
@@ -352,6 +373,10 @@ final class Engine: ObservableObject {
                 armPointer(down ? Modifier.right_Command.bit : 0)
             }
             return
+        }
+        if contact != nil && now - lastFrame > 0.65 {
+            // A missing lift is a lost input stream, not confirmation of a selection.
+            if profile?.modifier == Modifier.none { cancelGesture() } else { abort() }
         }
         let forceBound = motion?.candidates.first.map { profile?[$0][.force].command != Command.off } ?? false
         let click = NSEvent.pressedMouseButtons != 0
@@ -490,8 +515,8 @@ final class Engine: ObservableObject {
             }
             return
         }
-        lastFrame = now
         syncKeys(count > 0 ? source : nil)
+        lastFrame = now
         if count == 0 {
             if !blocked, !ignored, let base = profile, !drawing.isEmpty,
                 let match = Drawing.match(drawing, in: base.symbols)
@@ -555,6 +580,8 @@ final class Engine: ObservableObject {
             if let area = motion?.candidates.first {
                 tick(prefs.feedback.start)
                 if area == .center && active[area][.slide].command == .radial && count == 1 {
+                    // The wheel consumes this contact, including quick lifts and Test mode.
+                    motion?.fired = true
                     act(active, area, .slide, 0)
                 }
             }
@@ -584,6 +611,7 @@ final class Engine: ObservableObject {
             return
         }
         if radial, let start = radialOrigin ?? motion?.start, !choices.isEmpty {
+            motion?.fired = true
             let previousReady = radialReady
             let previousIndex = index
             let previousOrigin = radialOrigin
@@ -671,8 +699,13 @@ final class Engine: ObservableObject {
             previousTap = (profile.id, area, now, device)
             if single != .off {
                 pending?.cancel()
+                let serial = escapeSerial()
                 let work = DispatchWorkItem { [weak self] in
-                    guard let self else { return }
+                    guard let self, escapeSerial() == serial, !self.excluded, !self.stopped,
+                        self.paused == nil, !CGEventSource.keyState(.combinedSessionState, key: 53)
+                    else { return }
+                    self.previousTap = nil
+                    self.pending = nil
                     self.act(profile, area, .tap, 0)
                     if !self.pressed { self.finish(true) }
                 }
@@ -771,6 +804,10 @@ final class Engine: ObservableObject {
         if live != a || (!slide && !choices.isEmpty) {
             if !choices.isEmpty { hud.hide() }
             choices = []
+            windowItems = []
+            windowStart = nil
+            radialReady = false
+            radialOrigin = nil
             index = 0
             level = nil
             live = a
@@ -867,9 +904,16 @@ final class Engine: ObservableObject {
             else { return false }
             generation += 1
             let token = generation
+            let serial = escapeSerial()
             for (i, step) in group.steps.enumerated() {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.45) { [weak self] in
-                    guard let self, self.generation == token, !self.excluded, !self.testing else { return }
+                    guard let self, self.generation == token else { return }
+                    guard serial == escapeSerial(), !CGEventSource.keyState(.combinedSessionState, key: 53),
+                        !self.excluded, !self.testing, !self.stopped, self.paused == nil
+                    else {
+                        self.generation += 1
+                        return
+                    }
                     if !self.run(step, positive: true, nested: true) {
                         self.generation += 1
                         self.unavailable()

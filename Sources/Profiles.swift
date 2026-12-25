@@ -402,6 +402,9 @@ struct Motion {
 }
 
 extension Preferences {
+    static let maxProfiles = 128
+    static let maxSteps = 128
+
     static func checked(_ data: Data) throws -> Preferences {
         let invalid = CocoaError(.fileReadCorruptFile)
         guard data.count <= 4_000_000 else { throw invalid }
@@ -410,7 +413,7 @@ extension Preferences {
         guard (0...1).contains(a.glass.density), (0...1).contains(a.glass.intensity),
             (0...1).contains(a.glass.backdrop), (12...34).contains(a.glass.curvature)
         else { throw invalid }
-        guard (1...128).contains(p.profiles.count), Set(p.profiles.map(\.id)).count == p.profiles.count,
+        guard (1...maxProfiles).contains(p.profiles.count), Set(p.profiles.map(\.id)).count == p.profiles.count,
             (0.15...0.7).contains(p.interval), (32...90).contains(a.size), (0.35...1).contains(a.opacity),
             (0...38).contains(a.radius), (0...24).contains(a.gap), (0...1).contains(a.hue)
         else { throw invalid }
@@ -442,7 +445,7 @@ extension Preferences {
         let groups = p.panels + p.macros
         guard Set(groups.map(\.id)).count == groups.count else { throw invalid }
         for group in groups {
-            guard unique(group.entries), group.steps.count <= 128,
+            guard unique(group.entries), group.steps.count <= maxSteps,
                 group.steps.allSatisfy({ valid($0) && $0.command != .sequence && !$0.command.selector })
             else { throw invalid }
         }

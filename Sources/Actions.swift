@@ -85,7 +85,8 @@ struct Level {
                 }
             ) { new in
                 guard AudioProperty.output == id else { return false }
-                if muted && new == 0 { return true }
+                // A previous step of the same gesture may already have unmuted the device.
+                if muted && new == 0 && mute.read() == 1 { return true }
                 guard prop.write(new.bitPattern) else { return false }
                 return !muted || mute.read() == 0 || mute.write(0)
             }
