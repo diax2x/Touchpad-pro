@@ -3,8 +3,6 @@ import SwiftUI
 
 enum ToolMode: String, Choice {
     case layout = "Разметка"
-    case symbols = "Символы"
-    case simulator = "Симулятор"
     case calibration = "Калибровка"
 }
 struct DynamicsEditor: View {
@@ -54,13 +52,7 @@ struct Workshop: View {
     @State private var selection: UUID?
     @State private var drag: Field?
     @State private var draft: Field?
-    @State private var freehand = false
-    @State private var tracing = false
-    @State private var path = [Point]()
-    @State private var rule = Rule(command: .open)
-    @State private var name = ""
     @State private var trigger = Trigger.slide
-    @State private var message = ""
     let width = 420.0, height = 294.0
     var selected: Binding<Field>? {
         guard let id = selection, let value = profile.fields.first(where: { $0.id == id }) else { return nil }
@@ -77,38 +69,20 @@ struct Workshop: View {
         DragGesture(minimumDistance: 0).onChanged { event in
             let a = point(event.startLocation)
             let b = point(event.location)
-            if mode == .layout && !freehand {
+            if mode == .layout {
                 var field = draft ?? Field(name: tr("Зона ", "Zone ") + String(profile.fields.count + 1))
                 field.x = min(a.x, b.x)
                 field.y = 1 - max(a.y, b.y)
                 field.w = abs(a.x - b.x)
                 field.h = abs(a.y - b.y)
                 draft = field
-            } else if mode != .calibration {
-                if !tracing {
-                    path = [a]
-                    tracing = true
-                }
-                if path.count < 1024 { path.append(b) }
             }
         }.onEnded { _ in
-            tracing = false
-            if mode == .layout && freehand {
-                var field = Field(name: tr("Контур ", "Shape ") + String(profile.fields.count + 1))
-                field.fit(path)
-                if field.outline != nil && field.valid {
-                    profile.fields.append(field)
-                    selection = field.id
-                }
-                path = []
-                freehand = false
-            }
             if let field = draft, field.valid {
                 profile.fields.append(field)
                 selection = field.id
             }
             draft = nil
-            if mode == .simulator { engine.simulatePath(path, in: profile) }
         }
     }
     func block(_ original: Field) -> some View {
@@ -135,7 +109,7 @@ struct Workshop: View {
                 }
             )
             .position(x: (f.x + f.w / 2) * width, y: (f.y + f.h / 2) * height)
-            .allowsHitTesting(mode == .layout && !freehand)
+            .allowsHitTesting(mode == .layout)
     }
     var canvas: some View {
         ZStack {
@@ -176,20 +150,13 @@ struct Workshop: View {
                         style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 }
             }.allowsHitTesting(false)
-            if profile.fields.isEmpty && mode == .layout && draft == nil && path.isEmpty {
+            if profile.fields.isEmpty && mode == .layout && draft == nil {
                 Label(
                     tr("Протяните, чтобы создать зону", "Drag to draw a zone"), systemImage: "pencil.and.outline"
                 ).foregroundStyle(.secondary).allowsHitTesting(false)
             }
             ForEach(profile.fields) { field in block(field) }
             if let field = draft { block(field).allowsHitTesting(false) }
-            Path { line in
-                for (i, p) in path.enumerated() {
-                    let v = CGPoint(x: p.x * width, y: (1 - p.y) * height)
-                    if i == 0 { line.move(to: v) } else { line.addLine(to: v) }
-                }
-            }.stroke(.mint, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)).allowsHitTesting(
-                false)
             if let p = engine.point {
                 Circle().fill(.white).frame(width: 12, height: 12).position(x: p.x * width, y: (1 - p.y) * height)
                     .allowsHitTesting(false)
@@ -233,7 +200,6 @@ struct Workshop: View {
                 tr(
                     "Протяните мышью по свободному месту. Перетащите зону для перемещения. Верхняя активная область имеет приоритет.",
                     "Drag on empty space to draw. Move a zone by dragging it. The top active area wins."))
-            Toggle(tr("Свободный контур", "Freehand outline"), isOn: $freehand)
             HStack {
                 Button(tr("+ Зона", "+ Zone")) {
                     let f = Field(name: tr("Зона ", "Zone ") + String(profile.fields.count + 1))
@@ -247,43 +213,6 @@ struct Workshop: View {
                 }
             }
             if let selected { edit(selected) }
-        case .symbols:
-            Text(
-                tr(
-                    "Нарисуйте одним штрихом. Для запуска начните в свободном месте трекпада с зажатой клавишей и поднимите палец.",
-                    "Draw one stroke. To run it, hold the modifier, start on unassigned space and lift."))
-            TextField(tr("Название", "Name"), text: $name)
-            RuleEditor(engine: engine, rule: $rule, step: true)
-            Button(tr("Сохранить образец", "Save template")) {
-                let samples = Drawing.normalize(path)
-                guard samples.count == 32 else {
-                    message = tr("Нарисуйте более длинный штрих", "Draw a longer stroke")
-                    return
-                }
-                guard Drawing.match(path, in: profile.symbols) == nil else {
-                    message = tr("Похожий жест уже есть", "Similar gesture exists")
-                    return
-                }
-                profile.symbols.append(Drawing(name: name, samples: samples, rule: rule))
-                path = []
-                name = ""
-                message = ""
-            }.disabled(name.isEmpty || profile.modifier == .none)
-            Text(message).foregroundStyle(.orange)
-            ForEach(profile.symbols) { item in
-                HStack {
-                    Text(item.name)
-                    Spacer()
-                    Text(item.rule.command.title).foregroundStyle(.secondary)
-                    Button("×") { profile.symbols.removeAll { $0.id == item.id } }
-                }
-            }
-        case .simulator:
-            Text(
-                tr(
-                    "Нарисуйте движение мышью. Команды не выполняются.",
-                    "Draw with the mouse. Commands will not run."))
-            Text(engine.report).foregroundStyle(.mint)
         case .calibration:
             Text(
                 tr(
@@ -335,7 +264,6 @@ struct Workshop: View {
             }
         }.padding(24)
             .onChange(of: mode) { _, next in
-                path = []
                 engine.calibrating = next == .calibration
             }
             .onDisappear { engine.calibrating = false }
@@ -412,7 +340,7 @@ struct Catalog: View {
                 Button(tr("Добавить отдельным профилем", "Add as separate profile")) { confirm = true }
                     .disabled(engine.prefs.profiles.count >= Preferences.maxProfiles)
                     .alert(
-                        tr("Добавить профиль в режиме теста?", "Add profile in test mode?"), isPresented: $confirm
+                        tr("Добавить профиль для проверки?", "Add profile for review?"), isPresented: $confirm
                     ) {
                         Button(tr("Добавить", "Add")) {
                             var copy = proposed
@@ -430,8 +358,8 @@ struct Catalog: View {
                     } message: {
                         Text(
                             tr(
-                                "Проверьте назначенные действия перед отключением теста.",
-                                "Review actions before disabling Test."))
+                                "Проверьте назначенные действия перед активацией.",
+                                "Review actions before activation."))
                     }
             }
             Button(tr("Открыть библиотеку JSON…", "Open JSON library…")) {

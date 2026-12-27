@@ -171,7 +171,7 @@ struct Region: Codable {
     }
 }
 struct Profile: Codable, Identifiable {
-    var layout: [Field]?, drawings: [Drawing]?
+    var layout: [Field]?
     var id = UUID()
     var name = ""
     var enabled = true
@@ -426,12 +426,7 @@ extension Preferences {
         func unique(_ entries: [Resource]) -> Bool { Set(entries.map(\.id)).count == entries.count }
         for profile in p.profiles {
             guard Set(profile.fields.map(\.id)).count == profile.fields.count,
-                profile.fields.allSatisfy({ $0.valid }),
-                Set(profile.symbols.map(\.id)).count == profile.symbols.count,
-                profile.symbols.allSatisfy({ d in
-                    d.samples.count == 32 && valid(d.rule) && !d.rule.command.selector
-                        && d.samples.allSatisfy { abs($0.x) <= 1.001 && abs($0.y) <= 1.001 }
-                })
+                profile.fields.allSatisfy({ $0.valid })
             else { throw invalid }
             for z in Array(profile.zones.values) + profile.fields.map(\.region) {
                 guard (0...1).contains(z.acceleration), (0...0.85).contains(z.smoothing),

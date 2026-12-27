@@ -9,8 +9,8 @@ extension Page {
                 "Pick a key, click a trackpad area and choose an action on the right.")
         case .studio:
             return tr(
-                "Протяните мышью, чтобы создать зону. В «Символах» запишите рисунок, в «Симуляторе» проверьте его. Калибровка подберёт чувствительность.",
-                "Drag to draw a zone. Record a stroke in Symbols, try it in Simulator or tune sensitivity in Calibration."
+                "Протяните мышью, чтобы создать зону. Калибровка подберёт чувствительность.",
+                "Drag to draw a zone. Tune sensitivity in Calibration."
             )
         case .profiles:
             return tr(
@@ -31,8 +31,8 @@ extension Page {
                 "Adjust glass, icon size and menu position. Use Show panel to preview the result.")
         case .system:
             return tr(
-                "Если курсор движется, выключите «Тест» и проверьте универсальный доступ и фильтр курсора в диагностике.",
-                "If the pointer moves, turn off Test and check Accessibility and the pointer filter in Diagnostics."
+                "Если курсор движется, проверьте универсальный доступ и фильтр курсора в диагностике.",
+                "If the pointer moves, check Accessibility and the pointer filter in Diagnostics."
             )
         }
     }
@@ -151,14 +151,6 @@ struct SettingsTopBar: View {
                     }.padding(18).frame(width: 310)
                 }
             if engine.paused != nil { Button(tr("Продолжить", "Resume")) { engine.pause(0) }.glassButton() }
-            Toggle(isOn: $engine.testing) {
-                Label(tr("Тест", "Test"), systemImage: engine.testing ? "stop.circle.fill" : "play.circle")
-            }.toggleStyle(.button).tint(.orange).controlSize(.large)
-                .help(
-                    tr(
-                        "Показывает распознанный жест без выполнения команды и фиксации курсора. Выключите для обычной работы.",
-                        "Shows detected gestures without running actions or locking the pointer. Turn off for normal use."
-                    ))
             HStack(spacing: 9) {
                 Text(engine.config.enabled ? tr("Включено", "Enabled") : tr("Выключено", "Disabled"))
                     .fontWeight(

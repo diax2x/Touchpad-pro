@@ -60,6 +60,11 @@ struct Level {
     let minimum: Double
     var undo: (() -> Bool)? = nil
     let apply: (Float) -> Bool
+    func adjusted(by delta: Double) -> Double {
+        let next = min(1, max(minimum, value + delta))
+        // Match the HUD at the lower end without trapping small upward movements.
+        return delta < 0 && next < 0.005 ? minimum : next
+    }
     static func open(_ action: Action) -> Level? {
         if action == .brightness {
             let b = Backlight.shared
@@ -67,7 +72,7 @@ struct Level {
             guard let id = b.display(), let set = b.set, b.get?(id, &value) == 0, (0...1).contains(value) else {
                 return nil
             }
-            return Level(value: Double(value), minimum: 0.05) { set(id, $0) == 0 }
+            return Level(value: Double(value), minimum: 0) { set(id, $0) == 0 }
         }
         guard action == .volume, let id = AudioProperty.output else { return nil }
         let mute = AudioProperty(device: id, selector: kAudioDevicePropertyMute)
@@ -76,19 +81,29 @@ struct Level {
             guard prop.writable, let bits = prop.read() else { continue }
             let v = Float(bitPattern: bits)
             guard (0...1).contains(v) else { continue }
-            let muted = mute.read() == 1
+            let initialMute = mute.read()
+            let canMute = initialMute != nil && mute.writable
             return Level(
-                value: muted ? 0 : Double(v), minimum: 0,
+                value: initialMute == 1 ? 0 : Double(v), minimum: 0,
                 undo: {
-                    guard AudioProperty.output == id, prop.write(bits) else { return false }
-                    return mute.read() == nil || mute.read() == (muted ? 1 : 0) || mute.write(muted ? 1 : 0)
+                    guard AudioProperty.output == id else { return false }
+                    // Restore silence before restoring a nonzero gain on a muted device.
+                    if canMute && initialMute == 1 && mute.read() != 1 && !mute.write(1) { return false }
+                    guard prop.write(bits) else { return false }
+                    guard canMute, let initialMute else { return true }
+                    return mute.read() == initialMute || mute.write(initialMute)
                 }
             ) { new in
                 guard AudioProperty.output == id else { return false }
-                // A previous step of the same gesture may already have unmuted the device.
-                if muted && new == 0 && mute.read() == 1 { return true }
+                if new == 0 {
+                    let zeroed = prop.write(Float.zero.bitPattern)
+                    if canMute && mute.write(1) { return true }
+                    return zeroed
+                }
+                // Set gain before unmuting, including when reversing the same gesture.
                 guard prop.write(new.bitPattern) else { return false }
-                return !muted || mute.read() == 0 || mute.write(0)
+                if mute.read() == 1 { return canMute && mute.write(0) }
+                return true
             }
         }
         return nil
@@ -249,7 +264,7 @@ extension Level {
         }
         guard let first = pairs.first else { return nil }
         return Level(
-            value: Double(first.1), minimum: 0.05, undo: { pairs.map { set($0.0, $0.1) }.allSatisfy { $0 == 0 } }
+            value: Double(first.1), minimum: 0, undo: { pairs.map { set($0.0, $0.1) }.allSatisfy { $0 == 0 } }
         ) { v in pairs.map { set($0.0, v) }.contains(0) }
     }
     static func keyboard() -> Level? {

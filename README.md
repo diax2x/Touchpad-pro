@@ -10,10 +10,10 @@ Switch apps, dim the display and adjust volume without moving your hand off the 
 
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-24292f?logo=apple)
 ![Apple Silicon](https://img.shields.io/badge/Apple-Silicon-087cff)
-![1.0.0-beta.2](https://img.shields.io/badge/main-1.0.0--beta.2-805ad5)
+![1.0.0-beta.3](https://img.shields.io/badge/main-1.0.0--beta.3-805ad5)
 [![MIT](https://img.shields.io/badge/License-MIT-168563)](LICENSE)
 
-**[Download for Mac · DMG](https://github.com/diax2x/Touchpad-pro/releases/download/v1.0.0-beta.2/Touchpad-Pro-1.0.0-beta.2-arm64.dmg)** · [Website](https://diax2x.github.io/Touchpad-pro/?lang=en) · [Release notes](https://github.com/diax2x/Touchpad-pro/releases/tag/v1.0.0-beta.2) · [Report a bug](https://github.com/diax2x/Touchpad-pro/issues/new?template=bug.md)
+**[Download for Mac · DMG](https://github.com/diax2x/Touchpad-pro/releases/download/v1.0.0-beta.3/Touchpad-Pro-1.0.0-beta.3-arm64.dmg)** · [Website](https://diax2x.github.io/Touchpad-pro/?lang=en) · [Release notes](https://github.com/diax2x/Touchpad-pro/releases/tag/v1.0.0-beta.3) · [Report a bug](https://github.com/diax2x/Touchpad-pro/issues/new?template=bug.md)
 
 <img src="docs/gestures.gif" width="800" alt="Right Command and trackpad gestures for favorites, volume and brightness">
 
@@ -25,17 +25,17 @@ Switch apps, dim the display and adjust volume without moving your hand off the 
 
 Requires an **Apple silicon Mac** and **macOS 15 or later**. The built-in trackpad is the best place to start. External Magic Trackpad support is experimental.
 
-1. [Download the DMG](https://github.com/diax2x/Touchpad-pro/releases/download/v1.0.0-beta.2/Touchpad-Pro-1.0.0-beta.2-arm64.dmg), open it and drag Touchpad Pro into Applications.
+1. [Download the DMG](https://github.com/diax2x/Touchpad-pro/releases/download/v1.0.0-beta.3/Touchpad-Pro-1.0.0-beta.3-arm64.dmg), open it and drag Touchpad Pro into Applications.
 2. Eject the image and launch the installed copy. Select EN in the guide or use **Система → Language → English**.
 3. Enable Touchpad Pro in **System Settings → Privacy & Security → Accessibility** for pointer lock and window control.
-4. In Zones, choose a key, trackpad area and action. Skip closes the guide. Turn off Test when ready to run commands.
+4. In Zones, choose a key, trackpad area and action. Skip closes the guide.
 
 > [!IMPORTANT]
 > **Mac can’t verify the developer?** This beta is locally signed and has not been notarized by Apple. Only if you trust the download, after attempting to launch, go to System Settings → Privacy & Security → Open Anyway and confirm. Stop if macOS reports malware or file damage. [Apple’s guide](https://support.apple.com/en-us/102445) · [Build from source](#build)
 
 Click **?** for contextual help. Restart the guide in **System → Tutorial** or check permissions and try right ⌘ under **System → Practice**. Closing the window keeps the app in the menu bar.
 
-> Upgrading from 0.9.10? Export your settings in **System**, disable the old login item and quit the app first. The beta has a new bundle ID. Import your JSON, review mappings in Test mode and grant permissions to the installed copy again.
+> Upgrading from 0.9.10? Export your settings in **System**, disable the old login item and quit the app first. The beta has a new bundle ID. Import your JSON, review mappings before activation and grant permissions to the installed copy again.
 
 ## First gesture
 
@@ -57,8 +57,7 @@ You can lift your finger and continue browsing while holding ⌘. Without a modi
 | What you want to do | Where to start |
 | --- | --- |
 | Reach frequent commands | **Zones** maps edges, corners and the center to taps, double taps, holds, slides, two-finger contacts, circles and Force Touch on supported devices. Record your own keyboard shortcuts. |
-| Divide an edge into several controls | **Studio** lets you drag rectangles, draw ellipses or trace a freehand outline. The top assigned area wins. Simulate a path with the mouse before trying it on the trackpad. |
-| Launch an action by drawing a letter | **Studio → Symbols** records a single stroke. Hold a modifier, start in unassigned space and draw in the same direction. Lift your finger to match it. |
+| Divide an edge into several controls | **Studio** lets you create rectangles and ellipses. The top assigned area wins. |
 | Change behavior by app | **Profiles** selects mappings by foreground app, device and modifier. Use either Command key, Option, Control, Shift, Fn when available, or no key. Exclude apps, games or full-screen windows. |
 | Navigate tabs and windows | Switch, reopen and close tabs. Tile, minimize or move windows between displays. Navigate Spaces, Mission Control and App Exposé. The app switcher supports pinning, exclusions, current Space filtering and optional window previews. |
 | Control media and hardware | Play, pause, skip, seek, mute, choose audio output and adjust compatible displays or keyboard backlighting. Track details and individual player volume support Music and Spotify. Microphone mute requires a writable device control. |
@@ -86,8 +85,8 @@ Choose the right edge, set **Volume** as the slide action and **Seek** as the cr
 
 | Symptom | Check |
 | --- | --- |
-| The pointer moves | Turn off Test. Check Accessibility for the exact copy you opened. After replacing a local build, remove the old entry and add the current app again. The fallback can still show motion. Filtering may also affect an external mouse. |
-| Nothing happens | Check Enabled, pause state, selected device, profile conflicts and exclusions. Use the reconnect button, then try Test. An active corner can take priority over an edge. |
+| The pointer moves | Check Accessibility for the exact copy you opened. After replacing a local build, remove the old entry and add the current app again. The fallback can still show motion. Filtering may also affect an external mouse. |
+| Nothing happens | Check Enabled, pause state, selected device, profile conflicts and exclusions. Use the reconnect button. An active corner can take priority over an edge. |
 | A gesture triggers too easily | In Studio, slide along the bottom edge three times for calibration. Review the proposed settings. Angle and travel thresholds affect all profiles using that activation mode. |
 | Window previews are blank | Enable previews in Appearance, grant Screen Recording separately and relaunch. Minimized windows may have no image. |
 | A command is unavailable | Check the focused app’s shortcuts, Automation permission for the player, and hardware support. Private macOS interfaces may change after system updates. |
@@ -96,9 +95,9 @@ Choose the right edge, set **Volume** as the slide action and **Seek** as the cr
 
 The default build sends no telemetry. The input filter checks modifiers, movement and key or button events without saving typed text. Shortcut recording runs in the settings window. Window previews stay in memory.
 
-Use **System** to export or import JSON. Exports can contain personal paths, URLs, device IDs and executable actions. Review trusted files before turning off Test. Optional iCloud Drive sync saves local changes and asks before applying remote changes. It does not merge conflicting edits. Links, Shortcuts and optional update builds can use the network.
+Use **System → Transfer and backups** to export or import JSON. Exports can contain personal paths, URLs, device IDs and executable actions. Optional iCloud Drive sync saves local changes and asks before applying remote changes. It does not merge conflicting edits. Links, Shortcuts and optional update builds can use the network.
 
-In the 1.0 beta, importing a profile keeps **Test** on across restarts. Review commands before turning it off. Automatic iCloud saves pause during this review. A changed cloud file requires fresh confirmation. Import regular JSON files up to 4 MB for settings or under 128 KB for the template library. With the pointer filter active, Esc also stops pending sequence steps.
+Importing settings or profiles pauses gestures even across restarts. Review the actions, then click **Activate**. Automatic iCloud saves pause during this review. A changed cloud file requires fresh confirmation. Import regular JSON files up to 4 MB for settings or under 128 KB for the template library. With the pointer filter active, Esc also stops pending sequence steps.
 
 ## Build
 

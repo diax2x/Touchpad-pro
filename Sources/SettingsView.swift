@@ -162,8 +162,8 @@ private enum TourStep: Int, CaseIterable {
                 "Click an edge, corner or the center. Try the bottom edge for favorites.")
         case .action:
             return tr(
-                "Выберите жест и действие. Настройки сохраняются сразу. После «Готово» нажмите «Тест» для проверки.",
-                "Choose a gesture and action. Changes save instantly. After Done, use Test to preview gestures."
+                "Выберите жест и действие. Настройки сохраняются сразу.",
+                "Choose a gesture and action. Changes save instantly."
             )
         }
     }
@@ -292,11 +292,7 @@ struct SettingsView: View {
                                     ? tr("Выключено", "Disabled")
                                     : !engine.connected
                                         ? tr("Нет трекпада", "No trackpad")
-                                        : engine.testing
-                                            ? (engine.report.isEmpty
-                                                ? tr(
-                                                    "Тест без запуска команд", "Test without executing actions")
-                                                : engine.report)
+                                        : engine.reviewingImport ? tr("Проверьте действия", "Review actions")
                                             : engine.pressed
                                                 ? tr("Жест активен", "Gesture active")
                                                 : engine.seenTouch
@@ -304,7 +300,9 @@ struct SettingsView: View {
                                                     : tr("Коснитесь трекпада", "Touch the trackpad")
                         ).lineLimit(1)
                         Spacer()
-                        if engine.connected && !engine.filtering {
+                        if engine.reviewingImport {
+                            Button(tr("Активировать", "Activate")) { engine.approveProfileReview() }.glassButton()
+                        } else if engine.connected && !engine.filtering {
                             Button {
                                 engine.requestPermission()
                             } label: {
@@ -344,7 +342,6 @@ struct SettingsView: View {
             if next != .zones && tour != nil { finishTour() }
         }
         .onChange(of: language) { _, _ in
-            engine.report = ""
             NotificationCenter.default.post(name: .init("LocaleChanged"), object: nil)
         }
         .sheet(isPresented: $tutorial) { welcome }
@@ -368,8 +365,8 @@ struct SettingsView: View {
         } message: { _ in
             Text(
                 tr(
-                    "Импортируйте только доверенные файлы. Настройки могут открывать файлы и запускать команды. Сначала включится тестовый режим.",
-                    "Use trusted files only. Settings may open files and trigger commands. Test mode will be enabled."
+                    "Импортируйте только доверенные файлы. Проверьте команды и пути перед активацией жестов.",
+                    "Import trusted files only. Review commands and paths before activating gestures."
                 ))
         }
     }
@@ -808,23 +805,15 @@ struct SettingsView: View {
             }
             guardSection(tr("С клавишей", "With modifier"), $engine.prefs.normal)
             guardSection(tr("Без клавиши", "Without modifier"), $engine.prefs.bare)
-            Section(tr("Виброотклик", "Haptics")) {
-                Toggle(tr("Включить", "Enable"), isOn: $engine.config.haptics)
-                Picker(
-                    tr("Характер отклика", "Pattern"),
-                    selection: Binding(
-                        get: { engine.prefs.appearance.pulse ?? 0 }, set: { engine.prefs.appearance.pulse = $0 }
-                    )
-                ) {
-                    Text(tr("Привязка", "Alignment")).tag(0)
-                    Text(tr("Лёгкий", "Generic")).tag(1)
-                    Text(tr("Уровень", "Level change")).tag(2)
-                }
-                Toggle(tr("Начало", "Start"), isOn: $engine.prefs.feedback.start)
-                Toggle(tr("Шаг", "Step"), isOn: $engine.prefs.feedback.step)
-                Toggle(tr("Выбор", "Selection"), isOn: $engine.prefs.feedback.selection)
-                Toggle(tr("Минимум и максимум", "Limits"), isOn: $engine.prefs.feedback.limit)
-                Toggle(tr("Отмена", "Cancel"), isOn: $engine.prefs.feedback.cancel)
+            Section {
+                Toggle(tr("Тактильный отклик", "Haptic feedback"), isOn: Binding(
+                    get: { engine.config.haptics },
+                    set: { enabled in
+                        engine.config.haptics = enabled
+                        if enabled { engine.prefs.feedback = Feedback() }
+                    }
+                ))
+                Text(tr("Короткий щелчок под пальцем на совместимых трекпадах.", "Feel a subtle click on supported trackpads.")).foregroundStyle(.secondary)
             }
         }
     }
@@ -921,7 +910,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            Section(tr("Диагностика", "Diagnostics")) {
+            DisclosureGroup(tr("Диагностика", "Diagnostics")) {
                 PerformanceView()
                 if !engine.connected {
                     Text(
@@ -956,7 +945,7 @@ struct SettingsView: View {
                 }
                 Button(tr("Универсальный доступ…", "Accessibility…")) { engine.requestPermission() }
             }
-            Section(tr("Настройки JSON", "JSON settings")) {
+            DisclosureGroup(tr("Перенос и резервные копии", "Transfer and backups")) {
                 SyncControl(engine: engine, sync: engine.sync)
                 HStack {
                     Button(tr("Экспорт…", "Export…")) { export() }
@@ -1012,15 +1001,15 @@ struct SyncControl: View {
             tr("Автосохранение в iCloud Drive", "Auto-sync via iCloud Drive"),
             isOn: Binding(get: { sync.enabled }, set: { sync.configure($0, engine: engine) }))
         if sync.enabled && engine.reviewingImport {
-            Text(tr("Автосохранение в iCloud приостановлено до завершения проверки. Проверьте действия и выключите «Тест».",
-                    "iCloud auto-save is paused during review. Check bindings and turn off Test to resume."))
+            Text(tr("Автосохранение в iCloud приостановлено до завершения проверки. Проверьте действия и нажмите «Активировать».",
+                    "iCloud auto-save is paused during review. Check bindings and click Activate to resume."))
                 .foregroundStyle(.secondary)
         }
         if sync.incoming != nil {
             Text(
                 tr(
-                    "В iCloud есть другая версия. Применяйте только доверенные команды. Текущие профили будут заменены, включится тест.",
-                    "A different cloud version is available. Only accept trusted actions. Replaces local profiles and enables Test."
+                    "В iCloud есть другая версия. Применяйте только доверенные команды. Текущие профили будут заменены, жесты будут приостановлены до активации.",
+                    "A different cloud version is available. Only accept trusted actions. Replaces local profiles and pauses gestures until activation."
                 ))
             HStack {
                 Button(tr("Применить из iCloud", "Apply from iCloud")) { sync.accept(engine) }

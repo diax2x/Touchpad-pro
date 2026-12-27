@@ -34,24 +34,19 @@ final class Engine: ObservableObject {
     }
     @Published var devices = [String]()
     @Published var device = ""
-    // Persist only the review required by imports. A manual preview is temporary.
     private static let reviewKey = "pendingProfileReview"
-    var reviewingImport: Bool { UserDefaults.standard.bool(forKey: Self.reviewKey) }
+    @Published private(set) var reviewingImport = UserDefaults.standard.bool(forKey: Engine.reviewKey)
     func beginProfileReview() {
         UserDefaults.standard.set(true, forKey: Self.reviewKey)
-        testing = true
+        reviewingImport = true
+        cancelAll()
     }
-    @Published var testing = UserDefaults.standard.bool(forKey: Engine.reviewKey) {
-        didSet {
-            if !testing && reviewingImport {
-                UserDefaults.standard.removeObject(forKey: Self.reviewKey)
-                sync.resumeAfterReview(self)
-            }
-            report = ""
-            cancelAll()
-        }
+    func approveProfileReview() {
+        cancelAll()
+        UserDefaults.standard.removeObject(forKey: Self.reviewKey)
+        reviewingImport = false
+        sync.resumeAfterReview(self)
     }
-    @Published var report = ""
     @Published var paused: Date?
     @Published var live: Place?
     var recording = false { didSet { cancelAll() } }
@@ -67,7 +62,6 @@ final class Engine: ObservableObject {
     private var windowItems = [Item]()
     private var windowIndex = 0
     private var windowStart: Point?
-    private var drawing = [Point]()
     @Published var liveField: UUID?
     @Published var activeName = ""
     @Published var calibrating = false {
@@ -78,30 +72,6 @@ final class Engine: ObservableObject {
     }
     @Published var calibration = Calibration()
     private var trace = [Point]()
-    func simulatePath(_ path: [Point], in profile: Profile) {
-        guard let start = path.first else { return }
-        let custom = profile.field(at: start)
-        let active = custom.map { profile.overlay($0) } ?? profile
-        var sample = Motion(start, 0, active, custom: custom != nil)
-        let guardrails = active.modifier == .none ? prefs.bare : prefs.normal
-        var result = tr("Нет жеста", "No gesture")
-        if let a = sample.candidates.first {
-            let zone = active[a]
-            if path.count < 3 { result = zone[.tap].command.title }
-            for (i, p) in path.enumerated() {
-                if let (_, t, _) = sample.update(p, profile: active, protection: guardrails, time: Double(i) / 120)
-                {
-                    result = (custom?.name ?? a.title) + " · " + zone[t].command.title
-                    break
-                }
-            }
-        }
-        if sample.candidates.isEmpty, let symbol = Drawing.match(path, in: profile.symbols) {
-            result = symbol.name + " · " + symbol.rule.command.title
-        }
-        report = result
-        hud.message(result)
-    }
     private var appID = ""
     private var excluded = false
     private var motion: Motion?
@@ -234,7 +204,7 @@ final class Engine: ObservableObject {
         if filtering != previous {
             if filtering && pressed && !blocked {
                 if practicing { armPointer(Modifier.right_Command.bit) }
-                else if !testing, let key = profile?.modifier { armPointer(key.bit) }
+                else if !reviewingImport, let key = profile?.modifier { armPointer(key.bit) }
             }
             schedulePolling()
         }
@@ -357,7 +327,7 @@ final class Engine: ObservableObject {
     @Published var practiceDone = false
 
     private func syncKeys(_ source: String? = nil, observed: Int32? = nil) {
-        guard !recording, !calibrating, paused == nil, !excluded, !stopped, connected else { return }
+        guard !reviewingImport, !recording, !calibrating, paused == nil, !excluded, !stopped, connected else { return }
         let previouslyPressed = pressed
         defer { if previouslyPressed != pressed && timer != nil { schedulePolling() } }
         let flags = observed ?? activationFlags()
@@ -412,7 +382,7 @@ final class Engine: ObservableObject {
         refreshTitle()
         pressed = true
         blocked = false
-        if active.modifier != .none && !testing {
+        if active.modifier != .none && !reviewingImport {
             armPointer(active.modifier.bit)
             if observed == nil {
                 maintainPointer()
@@ -423,7 +393,6 @@ final class Engine: ObservableObject {
     }
     private func lift() {
         contact = nil
-        drawing = []
         overlay = nil
         liveField = nil
         radialOrigin = nil
@@ -457,7 +426,7 @@ final class Engine: ObservableObject {
         radialReady = false
         index = 0
         lift()
-        if !testing { selected?.launch { [weak self] in self?.unavailable() } }
+        if !reviewingImport { selected?.launch { [weak self] in self?.unavailable() } }
     }
     private func abort() {
         blocked = true
@@ -474,7 +443,7 @@ final class Engine: ObservableObject {
         act(profile, a, .force, 0)
     }
     fileprivate func input(_ count: Int32, _ id: Int32, _ p: Point, _ source: String, _ size: Double) {
-        guard connected, !stopped, paused == nil, !recording, !excluded,
+        guard !reviewingImport, connected, !stopped, paused == nil, !recording, !excluded,
             prefs.onlyDevice.isEmpty || prefs.onlyDevice == source
         else { return }
         if practicing {
@@ -518,15 +487,6 @@ final class Engine: ObservableObject {
         syncKeys(count > 0 ? source : nil)
         lastFrame = now
         if count == 0 {
-            if !blocked, !ignored, let base = profile, !drawing.isEmpty,
-                let match = Drawing.match(drawing, in: base.symbols)
-            {
-                if testing {
-                    report = match.name + " · " + match.rule.command.title
-                } else if !run(match.rule, positive: true) {
-                    unavailable()
-                }
-            }
             if let active = overlay ?? profile, let m = motion, !ignored, !blocked, !m.moved, !m.fired,
                 now - m.time < 0.38,
                 let a = m.candidates.first
@@ -572,27 +532,15 @@ final class Engine: ObservableObject {
                 return
             }
             motion = Motion(p, now, active, custom: overlay != nil)
-            drawing = []
-            if motion?.candidates.isEmpty == true && !base.symbols.isEmpty && base.modifier != .none {
-                drawing = [p]
-            }
             level = nil
             if let area = motion?.candidates.first {
                 tick(prefs.feedback.start)
                 if area == .center && active[area][.slide].command == .radial && count == 1 {
-                    // The wheel consumes this contact, including quick lifts and Test mode.
+                    // The wheel consumes this contact, including quick lifts.
                     motion?.fired = true
                     act(active, area, .slide, 0)
                 }
             }
-        }
-        if !drawing.isEmpty {
-            if count != 1 {
-                abort()
-                return
-            }
-            if drawing.count < 1024 { drawing.append(p) }
-            return
         }
         guard let first = motion?.candidates.first else { return }
         if count == 2 {
@@ -701,7 +649,7 @@ final class Engine: ObservableObject {
                 pending?.cancel()
                 let serial = escapeSerial()
                 let work = DispatchWorkItem { [weak self] in
-                    guard let self, escapeSerial() == serial, !self.excluded, !self.stopped,
+                    guard let self, escapeSerial() == serial, !self.reviewingImport, !self.excluded, !self.stopped,
                         self.paused == nil, !CGEventSource.keyState(.combinedSessionState, key: 53)
                     else { return }
                     self.previousTap = nil
@@ -724,10 +672,6 @@ final class Engine: ObservableObject {
         }
     }
     private func secondaryAxis(_ cmd: Command, _ delta: Double) {
-        guard !testing else {
-            report = cmd.title
-            return
-        }
         if cmd.directional {
             secondaryResidual += delta
             if abs(secondaryResidual) >= 0.085 {
@@ -740,7 +684,7 @@ final class Engine: ObservableObject {
                 unavailable()
                 return
             }
-            let next = max(value.minimum, min(1, value.value + delta * 1.35))
+            let next = value.adjusted(by: delta * 1.35)
             if next != value.value && value.apply(Float(next)) {
                 if undoLevels[cmd] == nil { undoLevels[cmd] = value }
                 value.value = next
@@ -793,14 +737,6 @@ final class Engine: ObservableObject {
         let command = rule.command
         guard command != .off else { return }
         let slide = trigger == .slide
-        if testing {
-            let text = [
-                profile.modifier.title, overlay == nil ? a.title : profile.name, trigger.title, command.title,
-            ].joined(separator: " · ")
-            if text != report { report = text }
-            live = a
-            return
-        }
         if live != a || (!slide && !choices.isEmpty) {
             if !choices.isEmpty { hud.hide() }
             choices = []
@@ -852,7 +788,7 @@ final class Engine: ObservableObject {
             }
             let precision = command == .player_Volume ? max(0.01, zone.precision.step) : zone.precision.step
             let change = motion?.quantize(delta * (zone.precision == .fine ? 0.4 : 1.35), step: precision) ?? 0
-            let next = min(1, max(value.minimum, value.value + change))
+            let next = value.adjusted(by: change)
             if next == value.value && hud.isVisible { return }
             if next != value.value {
                 if command == .player_Volume {
@@ -887,7 +823,7 @@ final class Engine: ObservableObject {
         }
     }
     private func run(_ rule: Rule, positive: Bool, nested: Bool = false) -> Bool {
-        guard !testing else { return false }
+        guard !reviewingImport else { return false }
         let cmd = rule.command
         if cmd.adjustable {
             guard let l = levelFor(rule) else { return false }
@@ -909,7 +845,7 @@ final class Engine: ObservableObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.45) { [weak self] in
                     guard let self, self.generation == token else { return }
                     guard serial == escapeSerial(), !CGEventSource.keyState(.combinedSessionState, key: 53),
-                        !self.excluded, !self.testing, !self.stopped, self.paused == nil
+                        !self.excluded, !self.reviewingImport, !self.stopped, self.paused == nil
                     else {
                         self.generation += 1
                         return
@@ -942,7 +878,7 @@ final class Engine: ObservableObject {
                 "Unavailable. Check device, list and permissions."))
     }
     private func tick(_ on: Bool) {
-        if on && !testing && config.haptics && now - lastTick > 0.065 {
+        if on && !reviewingImport && config.haptics && now - lastTick > 0.065 {
             lastTick = now
             NSHapticFeedbackManager.defaultPerformer.perform(
                 prefs.appearance.pulse == 1 ? .generic : prefs.appearance.pulse == 2 ? .levelChange : .alignment,

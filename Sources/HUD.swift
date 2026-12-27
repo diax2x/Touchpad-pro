@@ -157,7 +157,8 @@ final class HUD {
             action == .brightness
             ? "sun.max.fill"
             : action == .keyboard ? "keyboard" : value == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill"
-        let label = Text("\(Int((value*100).rounded()))%").monospacedDigit()
+        let percent = value > 0 ? max(1, Int((value * 100).rounded())) : 0
+        let label = Text("\(percent)%").monospacedDigit()
         let icon = Image(systemName: symbol).font(.title2)
         switch look.style {
         case .minimal:
